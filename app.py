@@ -37,7 +37,7 @@ def load(symbol, kind="stock", ticker=yf.Ticker):
     future = kind in FUTURES
     if not future and (kind != "stock" or not re.fullmatch(r"\^?[A-Z0-9][A-Z0-9.\-]{0,11}", symbol)):
         raise DataError(400, "Type a ticker, such as AAPL.")
-    code = f"{kind}=F" if future else symbol
+    code = f"{kind}=F" if future else re.sub(r"\.([AB])$", r"-\1", symbol)  # Yahoo writes BRK.B as BRK-B
     try:
         source = ticker(code)
         table = source.history(period="10y", interval="1d", auto_adjust=True)
@@ -55,7 +55,7 @@ def load(symbol, kind="stock", ticker=yf.Ticker):
     if currency not in ("USD", "USX"):
         raise DataError(400, f"{code} trades in {currency}. This page only works in US dollars.")
     scale = 0.01 if currency == "USX" else 1  # grain futures are quoted in cents
-    history = [[day.strftime("%Y-%m-%d"), round(float(close) * scale, 6)] for day, close in table["Close"].items()]
+    history = [[day.strftime("%Y-%m-%d"), round(float(close) * scale, 4)] for day, close in table["Close"].items()]
     price = history[-1][1]
     if not price > 0:
         raise DataError(422, f"The latest price of {code} is not above zero, so the model cannot price it.")

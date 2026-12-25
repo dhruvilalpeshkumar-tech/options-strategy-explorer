@@ -57,6 +57,7 @@ def main():
     assert len(stock["history"]) == 899 and stock["date"] == "2026-12-24"
     assert stock["price"] == stock["history"][-1][1]
     assert abs(stock["yield"] - 2 / stock["price"]) < 1e-9, stock["yield"]
+    assert fake_load("BRK.B", "stock")["symbol"] == "BRK-B"
     corn = fake_load("", "ZC")
     assert 4 < corn["price"] < 5.1 and corn["yield"] == 0 and corn["symbol"] == "ZC=F"
 
