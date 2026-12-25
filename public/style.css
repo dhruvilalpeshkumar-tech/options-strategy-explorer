@@ -1,8 +1,8 @@
 /* One meaning per colour: teal = plus or profit, red = minus or loss, blue = the current position and controls, amber = take care */
-:root{color-scheme:light dark;--bg:light-dark(#f7f8f9,#14181d);--panel:light-dark(#edf1f5,#1a2027);--field:light-dark(#fff,#20272f);--ink:light-dark(#25303b,#dce2e8);--soft:light-dark(#566370,#9eabb7);--rule:light-dark(#d7dde3,#303943);
---line:light-dark(#2f6fb0,#7db4e6);--past:light-dark(#84919d,#8795a2);--pos:light-dark(#1a9a94,#35b0a6);--neg:light-dark(#b03a3a,#cf5650);--plus:light-dark(#0f6f6a,#56c4bb);--minus:light-dark(#a33434,#ee8b84);--mid:light-dark(#eef0f2,#262d35);
---btn:#2c5f8f;--warn:light-dark(#d08a1d,#dda347);--zone:light-dark(#e5a53a30,#dda34726);--note:light-dark(#fbf2de,#2b2619)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#f7f8f9,#222a33);--panel:light-dark(#edf1f5,#2a333d);--field:light-dark(#fff,#343f4a);--ink:light-dark(#25303b,#eaeff4);--soft:light-dark(#566370,#b6c1cc);--rule:light-dark(#d7dde3,#465260);
+--line:light-dark(#2f6fb0,#7db4e6);--past:light-dark(#84919d,#8795a2);--pos:light-dark(#1a9a94,#35b0a6);--neg:light-dark(#b03a3a,#cf5650);--plus:light-dark(#0f6f6a,#56c4bb);--minus:light-dark(#a33434,#ee8b84);--mid:light-dark(#eef0f2,#364049);
+--btn:#2c5f8f;--warn:light-dark(#d08a1d,#dda347);--zone:light-dark(#e5a53a30,#dda34726);--note:light-dark(#fbf2de,#3a3528)}
+:root[data-look=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -87,3 +87,5 @@ nav.band{padding-block:0;background:var(--panel);border-bottom:1px solid var(--r
 #theory .cols{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);margin-top:18px}@media(max-width:1000px){#theory .cols{grid-template-columns:minmax(0,1fr)}}#theory th[scope=row]{white-space:normal}
 #theory.both .cols{grid-template-columns:minmax(0,1fr)}
 #tLegs th[scope=row]{min-width:112px}#theory #tGap+p{margin-top:6px}
+#look{margin-left:auto;align-self:center;min-height:36px;padding:0 14px;font-size:14px}
+#tCurve{margin-top:22px}#tCurve h3{margin:24px 0 6px}#tSkew+*,#tCurve+p{margin-top:14px}#tSkew{display:block;width:100%;margin-top:6px}#tSkew text{font-size:13px}.key .dot i{border:0;width:9px;height:9px;border-radius:50%;background:var(--ink)}#theory .desk-in{margin-top:14px}

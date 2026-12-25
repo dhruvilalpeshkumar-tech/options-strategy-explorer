@@ -94,6 +94,75 @@
       history: r.history.length >= 60 ? history(['date', 'close'], r.history) : null
     };
   }
+  /* ---------- volatility that varies by strike ---------- */
+  // One SVI curve per expiry (Gatheral): total variance w = a + d(y - m) + c sqrt((y - m)^2 + s^2), y = log(strike / forward).
+  // For a given m and s it is linear in a, d and c, so search over m and s and solve for the rest.
+  const sviW = (p, y) => p.a + p.d * (y - p.m) + p.c * Math.hypot(y - p.m, p.s);
+  function solve(A, b) {   // small linear system, by elimination
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let j = i + 1; j < n; j++) if (Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j; if (Math.abs(M[p][i]) < 1e-14) return null; [M[i], M[p]] = [M[p], M[i]];
+      for (let j = 0; j < n; j++) if (j !== i) { const f = M[j][i] / M[i][i]; for (let k = i; k <= n; k++) M[j][k] -= f * M[i][k]; }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+  // Density implied by the curve must not go negative, or a butterfly spread would pay for nothing
+  function sound(p, lo, hi) {
+    for (let i = 0; i <= 40; i++) {
+      const y = lo + (hi - lo) * i / 40, h = Math.hypot(y - p.m, p.s), w = sviW(p, y), w1 = p.d + p.c * (y - p.m) / h, w2 = p.c * p.s * p.s / h ** 3;
+      if (!(w > 0) || (1 - y * w1 / (2 * w)) ** 2 - w1 * w1 / 4 * (1 / w + 0.25) + w2 / 2 < 0) return false;
+    }
+    return true;
+  }
+  function svi(pts) {   // pts: { y, w, g } with weight g
+    const ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo) * 0.25; let best = null;
+    const attempt = (m, s) => {
+      const forms = [[() => 1, x => x, (x, z) => z], [() => 1, (x, z) => x + z], [() => 1, (x, z) => z - x], [() => 1]];   // free, then the edges of what is allowed
+      for (let f = 0; f < forms.length; f++) {
+        const F = forms[f], n = F.length, A = F.map(() => Array(n).fill(0)), b = Array(n).fill(0);
+        for (const p of pts) { const x = p.y - m, z = Math.hypot(x, s), v = F.map(u => u(x, z)); for (let i = 0; i < n; i++) { b[i] += p.g * v[i] * p.w; for (let j = 0; j < n; j++) A[i][j] += p.g * v[i] * v[j]; } }
+        const q = solve(A, b); if (!q) continue;
+        const [a, d, c] = f === 0 ? q : f === 1 ? [q[0], q[1], q[1]] : f === 2 ? [q[0], -q[1], q[1]] : [q[0], 0, 0], P = { a, d, c, m, s };
+        if (c < 0 || Math.abs(d) > c + 1e-12 || c + Math.abs(d) > 2) continue;
+        const e = pts.reduce((t, p) => t + p.g * (sviW(P, p.y) - p.w) ** 2, 0);
+        if ((!best || e < best.e) && sound(P, lo - pad, hi + pad)) best = { ...P, e };
+        if (f === 0) break;   // the free fit is allowed, so its edges cannot beat it
+      }
+    };
+    let ms = [lo, hi], ss = [Math.log(0.005), Math.log(1)], n = 12;
+    for (let round = 0; round < 6; round++) {
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) attempt(ms[0] + (ms[1] - ms[0]) * i / n, Math.exp(ss[0] + (ss[1] - ss[0]) * j / n));
+      if (!best) return null;
+      const dm = (ms[1] - ms[0]) / n * 1.5, ds = (ss[1] - ss[0]) / n * 1.5; ms = [best.m - dm, best.m + dm]; ss = [Math.log(best.s) - ds, Math.log(best.s) + ds]; n = 6;
+    }
+    return best;
+  }
+  // Fit every expiry of a chain, using the out-of-the-money option at each strike. null if no expiry has enough quotes.
+  function smile(ch, m) {
+    const fits = [];
+    for (const e of ch.exps) {
+      const T = e.d / 365, F = m.S * Math.exp((m.r - m.q) * T), pts = [];
+      for (const t of ['C', 'P']) for (const [k, mid] of e[t]) {
+        if (!mid || (t === 'C') !== (k >= m.S)) continue;
+        const v = E.implied(t, mid, m.S, k, T, m.r, m.q); if (!(v > 0.01 && v < 4)) continue;
+        pts.push({ k, v, y: Math.log(k / F), w: v * v * T, g: E.option(t, m.S, k, T, m.r, m.q, v).vega / (2 * v * T) ** 2 });
+      }
+      if (pts.length < 6 || !pts.some(p => p.k < m.S) || !pts.some(p => p.k >= m.S)) continue;
+      const p = svi(pts); if (!p) continue;
+      const near = pts.filter(x => Math.abs(x.y) < 2 * Math.sqrt(sviW(p, 0))), miss = near.map(x => Math.abs(Math.sqrt(sviW(p, x.y) / T) - x.v));
+      fits.push({ d: e.d, p, n: pts.length, miss: miss.length ? miss.reduce((a, b) => a + b) / miss.length : 0, pts });
+    }
+    return fits.length ? { fits } : null;
+  }
+  // Volatility for any strike and number of days. Between expiries, total variance is joined by a straight line.
+  function curveVol(sm, k, d, m) {
+    const T = d / 365, y = Math.log(k / m.S) - (m.r - m.q) * T, fs = sm.fits, i = fs.findIndex(f => f.d >= d), b = fs[i < 0 ? fs.length - 1 : i], a = i > 0 ? fs[i - 1] : b;
+    let w;
+    if (b.d === d) w = sviW(b.p, y);
+    else if (a === b) w = sviW(b.p, y * Math.sqrt(b.d / d)) * d / b.d;   // before the first or after the last expiry
+    else { const u = (d - a.d) / (b.d - a.d); w = sviW(a.p, y) * (1 - u) + sviW(b.p, y) * u; }
+    return Math.min(4, Math.max(0.03, Math.sqrt(Math.max(1e-8, w) / T)));
+  }
   // Market quotes shown beside the model, looked up by days, type and strike
   function quotes(r, price) {
     const date = dayNo(r.date), at = {}; for (const [e, t, k, bid, ask] of r.quotes) if (ask > 0 && ask >= bid) at[dayNo(e) - date + t + k] = [bid, ask];
@@ -152,6 +221,6 @@
     for (let i = 0; i < s.d.length; i += step) { const t = trade(s, i, legs, S0, o, m, false); if (t && t.skip) skipped++; else if (t) out.push(t); }
     return { trades: out, skipped };
   }
-  const api = { parse, live, quotes, fit, level, legVol, near, trade, test, realised, dayNo, iso, today, NOTIONAL };
+  const api = { parse, live, quotes, smile, curveVol, fit, level, legVol, near, trade, test, realised, dayNo, iso, today, NOTIONAL };
   if (node) module.exports = api; else root.Market = api;
 })(this);

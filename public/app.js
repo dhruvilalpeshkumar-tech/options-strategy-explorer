@@ -25,13 +25,17 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const KINDS = [['stock', 'Stock, ETF or index', 100, 'share', ''], ['CL', 'WTI crude oil futures', 1000, 'barrel', 40], ['BZ', 'Brent crude oil futures', 1000, 'barrel', 40], ['NG', 'Natural gas futures', 10000, 'MMBtu', 60], ['GC', 'Gold futures', 100, 'ounce', 20], ['SI', 'Silver futures', 5000, 'ounce', 35], ['HG', 'Copper futures', 25000, 'pound', 28], ['ZC', 'Corn futures', 5000, 'bushel', 28], ['ZS', 'Soybean futures', 5000, 'bushel', 20], ['ZW', 'Wheat futures', 5000, 'bushel', 32], ['other', 'Another futures contract', 1000, 'unit', 30]];
 const kind = k => KINDS.find(x => x[0] === k), isFut = () => st.mk.kind !== 'stock';
 let chain = null, userHist = null, mkt = null;   // mkt: market quotes shown beside the model
+// Volatility the model uses at a strike: on the fitted curve, moved up or down with the page's own volatility
+const curved = () => !!(mkt && mkt.smile && mkt.mode === 'curve');
+const onCurve = (k, d) => Math.max(0.01, M.curveVol(mkt.smile, k, d, mkt.m) + (mkt.iv == null ? 0 : st.iv / 100 - mkt.iv));
+const legV = l => l.t !== 'S' && curved() ? onCurve(l.k, l.d) : null;
 const snap = k => { const s = k < 2 ? 0.01 : k < 10 ? 0.05 : k < 20 ? 0.25 : k < 60 ? 0.5 : k < 250 ? 1 : k < 1000 ? 5 : k < 10000 ? 10 : 50; return Math.max(s, +(Math.round(k / s) * s).toFixed(4)); };
 // Strikes are written for a $100 stock at 25% volatility, so spread them with the market's own volatility
 const target = (k, S, wide) => S * Math.exp(Math.log(k / 100) * wide);
 function preset(id, S, wide = st ? st.wide : 1) {
   const legs = LIB.find(s => s.id === id).legs.map(l => ({ ...l, k: l.t === 'S' ? 0 : target(l.k, S, wide) }));
   if (chain) return M.fit(chain, legs, { S, r: st.r / 100, q: (isFut() ? st.r : st.q) / 100 });
-  if (mkt) try { return M.fit(mkt.chain, legs, { S, r: st.r / 100, q: st.q / 100 }).map(l => ({ ...l, v: null })); } catch {}   // real contracts, still priced by the model
+  if (mkt) try { return M.fit(mkt.chain, legs, { S, r: st.r / 100, q: st.q / 100 }).map(l => ({ ...l, v: legV(l) })); } catch {}   // contracts that are really listed
   const ks = [...new Set(legs.filter(l => l.t !== 'S').map(l => l.k))].sort((a, b) => a - b), map = {}; let last = 0;
   for (const k of ks) { let v = snap(k); while (v <= last) v = snap(v + (last < 2 ? 0.01 : last < 10 ? 0.05 : last < 20 ? 0.25 : last < 60 ? 0.5 : last < 250 ? 1 : last < 1000 ? 5 : last < 10000 ? 10 : 50)); map[k] = last = v; }
   return legs.map(l => l.t === 'S' ? l : { ...l, k: map[l.k] });
@@ -352,19 +356,37 @@ function theory() {
   for (let i = mid + 6; i >= mid - 6; i--) { const k = +(i * step).toPrecision(8); if (k > 0) ks.push(k); }
   if (exp) { const all = [...new Set([...exp.C, ...exp.P].map(x => x[0]))]; ks = [...new Set(ks.map(k => M.near(all, k, x => x)))].sort((a, b) => b - a); }
   const atm = M.near(ks, st.S, x => x);
-  $('tChain').innerHTML = `<table><thead><tr><th>Strike</th>${mkt ? '<th>Call model</th><th>Call market</th><th>Call delta</th><th>Put model</th><th>Put market</th><th>Put delta</th><th>Market volatility</th>' : '<th>Call</th><th>Call delta</th><th>Put</th><th>Put delta</th><th>Volatility</th>'}</tr></thead><tbody>${ks.map(k => {
-    const v = t => (chain && M.legVol(chain, { t, k, d }, m)) || st.iv / 100, vc = v('C'), vp = v('P'), a = at('C', k, d, vc), b = at('P', k, d, vp), out = k >= st.S ? 'C' : 'P', q = mkt && mkt.get(out, k, d), iv = q && E.implied(out, (q[0] + q[1]) / 2, st.S, k, d / 365, r, m.q);
-    return `<tr${k === atm ? ' class="here"' : ''}><th scope="row">$${+k.toFixed(4)}</th><td>${opx(a.price)}</td>${mkt ? `<td>${two(mkt.get('C', k, d))}</td>` : ''}<td>${num(a.delta, 2)}</td><td>${opx(b.price)}</td>${mkt ? `<td>${two(mkt.get('P', k, d))}</td>` : ''}<td>${num(b.delta, 2)}</td><td>${mkt ? (iv ? num(iv * 100, 1) + '%' : '') : num((vc + vp) * 50, 1) + '%'}</td></tr>`; }).join('')}</tbody></table>`;
+  $('tChain').innerHTML = `<table><thead><tr><th>Strike</th>${mkt ? '<th>Call model</th><th>Call market</th><th>Call delta</th><th>Put model</th><th>Put market</th><th>Put delta</th><th>Model volatility</th><th>Market volatility</th>' : '<th>Call</th><th>Call delta</th><th>Put</th><th>Put delta</th><th>Volatility</th>'}</tr></thead><tbody>${ks.map(k => {
+    const v = t => (chain && M.legVol(chain, { t, k, d }, m)) || (curved() ? onCurve(k, d) : st.iv / 100), vc = v('C'), vp = v('P'), a = at('C', k, d, vc), b = at('P', k, d, vp), out = k >= st.S ? 'C' : 'P', q = mkt && mkt.get(out, k, d), iv = q && E.implied(out, (q[0] + q[1]) / 2, st.S, k, d / 365, r, m.q);
+    return `<tr${k === atm ? ' class="here"' : ''}><th scope="row">$${+k.toFixed(4)}</th><td>${opx(a.price)}</td>${mkt ? `<td>${two(mkt.get('C', k, d))}</td>` : ''}<td>${num(a.delta, 2)}</td><td>${opx(b.price)}</td>${mkt ? `<td>${two(mkt.get('P', k, d))}</td>` : ''}<td>${num(b.delta, 2)}</td><td>${mkt ? num(vc * 100, 1) + '%</td><td>' + (iv ? num(iv * 100, 1) + '%' : '') : num((vc + vp) * 50, 1) + '%'}</td></tr>`; }).join('')}</tbody></table>`;
   $('tDays').placeholder = front; $('theory').classList.toggle('both', !!mkt); $('tHead').textContent = mkt ? 'Theoretical prices beside the market' : 'Theoretical prices'; $('tExp').textContent = exp ? `Strikes expiring ${exp.date}, in ${plural(d, 'day')}` : 'Every strike near the price';
-  let gapText = '';
-  if (mkt) try {
+  let gapText = ''; const f = curved() && mkt.smile.fits.find(x => x.d === d);
+  $('tCurve').hidden = !(mkt && mkt.smile); if (mkt && mkt.smile) { $('tMode').value = mkt.mode; skew(ks, d, exp, m); }
+  if (curved()) {
+    const at0 = onCurve(st.S, d) * 100, low = onCurve(st.S * 0.9, d) * 100, gap = low - at0;
+    gapText = `For this expiry, volatility is about ${num(at0, 0)}% at the price and ${num(low, 0)}% for a strike 10% below it. ${gap > 0.75 ? 'Traders pay extra for protection against a fall, which is called skew.' : gap < -0.75 ? 'Here lower strikes are cheaper, which is unusual for stocks.' : 'The two are close, so there is little skew here.'}${f ? ` Near the price, the curve is within ${num(Math.max(0.1, f.miss * 100), 1)} points of the quotes on average.` : ' This expiry had too few quotes for its own curve, so the nearest expiries are used.'}`;
+  } else if (mkt) try {
     const lv = M.legVol(mkt.chain, { t: 'C', k: st.S, d }, m), lp = M.legVol(mkt.chain, { t: 'P', k: st.S, d }, m), iv = (lv + lp) * 50, diff = iv - st.iv;
     if (lv && lp) gapText = `For this expiry the market is pricing about ${num(iv, 0)}% volatility and the model uses ${num(st.iv, 0)}%, ${Math.round(iv) === Math.round(st.iv) ? 'so the two are close.' : diff > 0 ? 'so options near the price cost more than the model says.' : 'so options near the price cost less than the model says.'}`;
   } catch {}
   $('tGap').textContent = gapText; $('tGap').hidden = !gapText;
   $('tSrc').textContent = !mkt ? '' : (mkt.source === 'alpaca' ? `Market quotes come from Alpaca's free feed${mkt.time ? `, the newest from ${new Date(mkt.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}. They are close to the real quotes but not exact.` : `Market quotes come from Yahoo Finance and are about 15 minutes old while the market is open.${mkt.why ? ` ${mkt.why}, so Yahoo is used instead.` : ''}`) + ' The market cost or credit assumes you buy at the ask and sell at the bid. Market volatility is worked out from the out-of-the-money option at each strike.';
   $('tSrc').hidden = !mkt;
-  $('tNote').textContent = `Priced with ${isFut() ? 'Black-76' : 'Black-Scholes-Merton'} at ${px(st.S)}, a ${num(st.r, 1)}% interest rate${isFut() ? '' : ` and a ${num(st.q, 1)}% dividend yield`}. ` + (chain ? 'Volatility comes from the option chain you loaded.' : st.mk.how === 'history' ? 'Volatility is how much the price moved over the last 30 trading days.' + (mkt ? '' : ' Market prices usually differ, because traders price in what they expect next.') : 'Volatility is the figure you typed, or the example.') + (mkt ? '' : ' These are model values, not quotes.');
+  $('tNote').textContent = `Priced with ${isFut() ? 'Black-76' : 'Black-Scholes-Merton'} at ${px(st.S)}, a ${num(st.r, 1)}% interest rate${isFut() ? '' : ` and a ${num(st.q, 1)}% dividend yield`}. ` + (chain ? 'Volatility comes from the option chain you loaded.' : curved() ? 'Volatility comes from an SVI curve, a standard shape for volatility by strike, fitted to the market quotes for each expiry.' : st.mk.how === 'curve' && !mkt ? 'Volatility comes from quotes loaded earlier. Load the ticker again to refresh them.' : mkt || st.mk.how === 'history' ? 'Volatility is how much the price moved over the last 30 trading days.' + (mkt ? '' : ' Market prices usually differ, because traders price in what they expect next.') : 'Volatility is the figure you typed, or the example.') + (mkt ? '' : ' These are model values, not quotes.');
+}
+
+// The model's volatility at each strike as a line, with the market's as dots
+function skew(ks, d, exp, m) {
+  const svg = $('tSkew'), W = svg.clientWidth || 300, H = 240, L = 48, R = 12, T = 14, B = 26, a = Math.min(...ks), b = Math.max(...ks), dots = [];
+  for (const t of ['P', 'C']) for (const [k, mid] of exp[t]) if (mid && k >= a && k <= b && (t === 'C') === (k >= m.S)) { const v = E.implied(t, mid, m.S, k, d / 365, m.r, m.q); if (v) dots.push([k, v * 100]); }
+  const line = Array.from({ length: 81 }, (_, i) => { const k = a + (b - a) * i / 80; return [k, curved() ? onCurve(k, d) * 100 : st.iv]; }), all = [...dots, ...line].map(p => p[1]); let lo = Math.min(...all), hi = Math.max(...all); const pad = Math.max(1, (hi - lo) * 0.12); lo = Math.max(0, lo - pad); hi += pad;
+  const X = k => L + (k - a) / (b - a || 1) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B); let h = '';
+  for (const t of ticks(lo, hi, 4)) if (t >= lo) h += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--rule)"/><text x="${L - 7}" y="${Y(t) + 4}" text-anchor="end" fill="var(--soft)">${num(t, t % 1 ? 1 : 0)}%</text>`;
+  for (const t of ticks(a, b, Math.max(2, Math.floor(W / 90)))) { const x = X(t); if (x > L + 8 && x < W - 20) h += `<text x="${x}" y="${H - 6}" text-anchor="middle" fill="var(--soft)">${px(t)}</text>`; }
+  h += `<line x1="${X(m.S)}" x2="${X(m.S)}" y1="${T}" y2="${H - B}" stroke="var(--ink)" opacity=".35"/><path d="M${line.map(([k, v]) => X(k).toFixed(1) + ' ' + Y(v).toFixed(1)).join('L')}" fill="none" stroke="var(--line)" stroke-width="2.5"/>`;
+  dots.sort((p, q) => p[0] - q[0]); const every = Math.ceil(dots.length / Math.max(8, W / 30));   // thin out crowded strikes so the line stays visible
+  for (const [k, v] of dots.filter((_, i) => i % every === 0)) h += `<circle cx="${X(k)}" cy="${Y(v)}" r="3.5" fill="var(--ink)" stroke="var(--bg)" stroke-width="1.5"><title>${px(k)}: market ${num(v, 1)}%</title></circle>`;
+  svg.setAttribute('height', H); svg.style.height = H + 'px'; svg.innerHTML = h;
 }
 
 /* ---------- choosing a market ---------- */
@@ -382,9 +404,9 @@ function marketForm(kd = st.mk.kind, fresh) {
   $('uMult').value = fresh ? k[2] : st.mk.mult; $('uPrice').value = fresh ? '' : st.S; $('uVol').value = fresh ? k[4] : +st.iv.toFixed(1); $('uName').value = fresh ? '' : st.mk.name;
   $('uTip').textContent = fut ? `Type the futures price in dollars per ${k[3]}. ${'ZC ZS ZW'.includes(kd) ? 'Grain prices are quoted in cents, so enter 450 cents as 4.50. ' : ''}The volatility shown is only a starting guess, so replace it with a quoted one.${yahoo && kd !== 'other' ? ' Or load the front-month contract with the button.' : ''}` : yahoo ? 'Type any ticker priced in US dollars, such as AAPL or SPY, and load it. Prices can be about 15 minutes old. Options are priced by the model, with real quotes beside them for stocks, ETFs and indexes.' : isLive ? 'Type a US ticker and load it. For other markets, type the price and volatility yourself, or load a chain below.' : 'This page cannot fetch live prices, so type the price and volatility, or load a chain below. Any listed stock works, in any country.';
 }
-function useMarket(mk, S, iv, q = 0, quotes = null) {
+function useMarket(mk, S, iv, q = 0, quotes = null, moved = iv) {
   mkt = quotes; $('tDays').value = '';
-  st.mk = mk; st.S = +S.toPrecision(8); st.iv = +(iv * 100).toFixed(2); st.q = +(q * 100).toFixed(2); st.wide = Math.min(4, Math.max(0.2, iv / 0.25)); st.dk.rv = Math.max(1, Math.round(iv * 100));
+  st.mk = mk; st.S = +S.toPrecision(8); st.iv = +(iv * 100).toFixed(2); st.q = +(q * 100).toFixed(2); st.wide = Math.min(4, Math.max(0.2, iv / 0.25)); st.dk.rv = Math.max(1, Math.round(moved * 100));
   mapKey = ''; saveChain(); marketForm(); choose(st.id);
 }
 function loadText(text, fallbackName) {
@@ -436,8 +458,13 @@ async function loadLive() {
       b.textContent = 'Loading option quotes...';
       const o = await fetch(`api/options?symbol=${encodeURIComponent(t)}&price=${j.price}`), k = await o.json(); if (!o.ok) throw new Error(k.error); quotes = M.quotes(k, j.price); if (!quotes.chain) throw new Error('No option quotes were found for this ticker.');
     } catch (e) { quotes = null; none = ' ' + (e instanceof TypeError || e instanceof SyntaxError ? 'The option quotes could not be loaded.' : e.message); }
-    useMarket(mk, j.price, lv ? lv.iv : x.history.vol, lv ? lv.q : j.yield || 0, quotes);
-    say(`${t} at ${px(j.price)}, last traded ${at}. ` + (chain ? `Loaded ${chain.count.toLocaleString('en-US')} option prices across ${plural(chain.exps.length, chain.exps.length === 1 ? 'expiry' : 'expirie')}.` : `${yahoo ? 'Options are priced by the model' : 'No options were found, so options are priced by the model'}, using ${num(x.history.vol * 100, 1)}% volatility, which is how much the price moved over the last 30 trading days.`) + (quotes ? ` Option quotes from ${SOURCE[quotes.source]} are shown beside them.` : none) + (x.history ? ' The hedging test below now uses its real price history.' : ''));
+    const moved = x.history ? x.history.vol : lv.iv; let iv = lv ? lv.iv : moved;
+    if (quotes) {   // fit the curve with the same rounded figures the page will price with
+      const m = { S: +j.price.toPrecision(8), r: st.r / 100, q: +((j.yield || 0) * 100).toFixed(2) / 100 }; quotes.smile = M.smile(quotes.chain, m); quotes.m = m; quotes.moved = moved; quotes.mode = quotes.smile ? 'curve' : 'flat';
+      if (quotes.smile) { iv = +M.curveVol(quotes.smile, m.S, M.near(quotes.smile.fits, 45).d, m).toFixed(4); quotes.iv = quotes.atm = iv; mk.how = 'curve'; }
+    }
+    useMarket(mk, j.price, iv, lv ? lv.q : j.yield || 0, quotes, moved);
+    say(`${t} at ${px(j.price)}, last traded ${at}. ` + (chain ? `Loaded ${chain.count.toLocaleString('en-US')} option prices across ${plural(chain.exps.length, chain.exps.length === 1 ? 'expiry' : 'expirie')}.` : quotes && quotes.smile ? `Options are priced by the model, with a volatility for each strike fitted to option quotes from ${SOURCE[quotes.source]}. It is ${num(iv * 100, 1)}% near the price.` : `${yahoo ? 'Options are priced by the model' : 'No options were found, so options are priced by the model'}, using ${num(x.history.vol * 100, 1)}% volatility, which is how much the price moved over the last 30 trading days.`) + (quotes ? quotes.smile ? '' : ` Option quotes from ${SOURCE[quotes.source]} are shown beside them.` : none) + (x.history ? ' The hedging test below now uses its real price history.' : ''));
   } catch (e) { chain = was; say(e instanceof TypeError ? 'The server could not be reached. Check your connection.' : e.message, true); }
   b.disabled = false; b.textContent = LOAD();
 }
@@ -571,7 +598,11 @@ $('uUse').onclick = () => {
   chain = null; const nm = $('uName').value.trim(); useMarket({ kind: k, name: nm, mult: Math.max(1, Math.round(+$('uMult').value) || kind(k)[2]), how: '' }, S, v / 100);
   say(`Now using ${nm || kind(k)[1]} at ${px(S)}. Every leg has the same ${num(v, 0)}% volatility until you load a chain or change a leg.`);
 };
-$('tDays').oninput = theory; $('liveBox').onsubmit = e => { e.preventDefault(); loadLive(); }; $('uName').onkeydown = e => { if (e.key === 'Enter' && isLive) loadLive(); };
+$('tDays').oninput = theory;
+$('tMode').onchange = e => {   // same contracts, different volatility
+  mkt.mode = e.target.value; const on = curved(); st.mk.how = on ? 'curve' : 'history'; mkt.iv = mkt.atm; st.iv = +((on ? mkt.atm : mkt.moved) * 100).toFixed(2);
+  for (const l of st.legs) l.v = legV(l); stop(); legs(); render();
+}; $('liveBox').onsubmit = e => { e.preventDefault(); loadLive(); }; $('uName').onkeydown = e => { if (e.key === 'Enter' && isLive) loadLive(); };
 $('uLoad').onclick = () => loadText($('uText').value); $('uDemo').onclick = demoChain;
 $('uFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 2e7) say('That file is larger than 20 MB. Export one ticker at a time.', true); else loadText(await f.text(), f.name.replace(/\.[^.]*$/, '').slice(0, 24)); e.target.value = ''; };
 const dset = o => { Object.assign(st.dk, o); render(); };
@@ -599,23 +630,24 @@ $('legs').onchange = e => {
   else if (f === 'k' && v > 0) l.k = v;
   else if (f === 'd' && v >= 1) l.d = Math.min(1500, Math.round(v));
   else if (f === 'v' && v >= 1) l.v = Math.min(4, v / 100);
+  if (curved() && 'tkd'.includes(f)) l.v = legV(l);
   if (chain && 'tkd'.includes(f) && l.t !== 'S') l.v = M.legVol(chain, l, { S: st.S, r: st.r / 100, q: (isFut() ? st.r : st.q) / 100 });
   stop(); st.custom = true; legs(); render(); $(e.target.id)?.focus();
 };
 $('legs').onclick = e => { const i = e.target.dataset.del; if (i == null) return; stop(); st.legs.splice(+i, 1); st.custom = true; legs(); render(); };
-$('add').onclick = () => { stop(); st.legs.push({ q: 1, t: 'C', k: snap(st.S), d: E.front(st.legs) }); st.custom = true; legs(); render(); };
+$('add').onclick = () => { stop(); const l = { q: 1, t: 'C', k: snap(st.S), d: E.front(st.legs) }; st.legs.push({ ...l, v: legV(l) }); st.custom = true; legs(); render(); };
 $('reset').onclick = () => choose(st.id);
 for (const [id, k] of [['mS', 'S'], ['mV', 'iv'], ['mR', 'r'], ['mQ', 'q']]) $(id).onchange = e => {
   const el = e.target, v = Math.min(+el.max, Math.max(+el.min, +el.value));
   if (el.value === '' || !isFinite(v)) { el.value = st[k]; return; }
   // a new entry price moves the preset's strikes with it; strikes you typed stay put
-  if (k === 'S') { st.price *= v / st.S; st.S = v; if (chain) { chain = null; saveChain(); say('The loaded option chain no longer matches this price, so it was removed.'); } if (!st.custom) st.legs = preset(st.id, v); }
+  if (k === 'S') { st.price *= v / st.S; st.S = v; if (chain) { chain = null; saveChain(); say('The loaded option chain no longer matches this price, so it was removed.'); } if (mkt) { mkt = null; st.mk.how = ''; for (const l of st.legs) l.v = null; say('The loaded option quotes no longer match this price, so they were removed.'); } if (!st.custom) st.legs = preset(st.id, v); }
   else { if (k === 'iv') for (const l of st.legs) if (l.v != null) l.v = Math.max(0.01, l.v + (v - st.iv) / 100); st[k] = v; }
   stop(); legs(); render();
 };
 $('find').oninput = library; $('outs').onclick = e => { if (e.target.dataset.o) { st.out = e.target.dataset.o; library(); } };
 $('lib').onclick = e => { const b = e.target.closest('[data-id]'); if (b) choose(b.dataset.id, true); };
-const CAN = [['hero', 'Compare 26 strategies', 'Read what each one is for, and see profit and loss change with price, time and volatility.'], ['greekTop', 'See when a Greek misbehaves', 'Amber marks where delta, gamma, theta, vega or rho changes character, with a short reason. A map shows the days and prices where it starts.'], ['desk', 'Hedge it like a trading desk', 'Compare hedging methods over 250 simulated futures and follow the desk day by day.'], ['real', 'Test the hedge on real prices', 'Replay it through March 2020 and 17 years of crude oil.'], ['market', 'Use any stock or commodity', 'Type a price and volatility, or load a real option chain or price history.'], ['build', 'Build your own', 'Change strikes, expiries, quantities and volatility for up to eight legs.']];
+const CAN = [['hero', 'Compare 26 strategies', 'Read what each one is for, and see profit and loss change with price, time and volatility.'], ['greekTop', 'See when a Greek misbehaves', 'Amber marks where delta, gamma, theta, vega or rho changes character, with a short reason. A map shows the days and prices where it starts.'], ['desk', 'Hedge it like a trading desk', 'Compare hedging methods over 250 simulated futures and follow the desk day by day.'], ['real', 'Test the hedge on real prices', 'Replay it through March 2020 and 17 years of crude oil.'], ['market', 'Use any stock or commodity', 'Type a price and volatility, or load a real option chain or price history.'], ['theory', 'Compare the model with the market', 'See theoretical prices for each leg and strike. With quotes loaded, a curve gives every strike its own volatility.'], ['build', 'Build your own', 'Change strikes, expiries, quantities and volatility for up to eight legs.']];
 $('gCan').innerHTML = CAN.map(([id, t, d]) => `<button data-go="${id}"><b>${t}</b>${d}</button>`).join('');
 // #guide shows the guide; anything else shows the explorer
 function view() {
@@ -628,18 +660,33 @@ $('gCan').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) retu
 $('nE').setAttribute('aria-current', 'page');
 addEventListener('hashchange', () => { view(); const h = location.hash.slice(1); if (h !== st.id && LIB.some(s => s.id === h)) choose(h); });
 
+// The page opens light. The choice of look is remembered on this computer.
+function look(dark) { document.documentElement.dataset.look = dark ? 'dark' : 'light'; $('look').textContent = dark ? 'Light look' : 'Dark look'; try { localStorage.setItem(KEY + '-look', dark ? 'dark' : 'light'); } catch {} }
+try { look(localStorage.getItem(KEY + '-look') === 'dark'); } catch { look(false); }
+
 const valid = s => s && LIB.some(x => x.id === s.id) && Array.isArray(s.legs) && s.legs.length && s.legs.every(l => 'CPS'.includes(l.t) && Number.isFinite(l.q) && l.q && (l.t === 'S' || (l.k > 0 && l.d >= 1))) && ['S', 'iv', 'r', 'q', 'price', 'day', 'dv'].every(k => Number.isFinite(s[k])) && G5.includes(s.greek);
+// Saved settings are read back field by field, as numbers or known choices, so nothing else can reach the page
+function clean(s) {
+  const n = (v, lo, hi, d) => typeof v === 'number' && v >= lo && v <= hi ? v : d, one = (v, list, d) => list.includes(v) ? v : d, mk = s.mk || {}, dk = s.dk || {}, hs = s.hs || {}, o = st;
+  return { id: s.id, custom: !!s.custom, legs: s.legs.slice(0, 8).map(l => ({ q: n(l.q, -100, 100, 1), t: one(l.t, ['C', 'P', 'S'], 'C'), k: n(l.k, 0, 1e9, 0), d: n(l.d, 1, 1500, 45), v: n(l.v, 0.01, 4, null) })), S: s.S, iv: n(s.iv, 1, 400, 25), r: s.r, q: s.q, price: s.price, day: s.day, dv: s.dv, greek: s.greek, out: one(s.out, OUTS.map(x => x[0]), 'all'), wide: n(s.wide, 0.2, 4, 1),
+    mk: { kind: kind(mk.kind) ? mk.kind : 'stock', name: String(mk.name || '').slice(0, 24), mult: n(mk.mult, 1, 1e6, 100), how: one(mk.how, ['', 'chain', 'history', 'curve'], '') },
+    dk: { side: one(dk.side, [1, -1], 1), method: one(dk.method, METHODS.map(x => x[0]), o.dk.method), shock: one(dk.shock, ['none', 'crash', 'rally', 'vol'], 'none'), rv: n(dk.rv, 1, 400, 25), edge: n(dk.edge, 0, 10, 1), bps: n(dk.bps, 0, 100, 1), seed: n(dk.seed, 1, 9999, 7), i: 0 },
+    hs: { set: one(hs.set, ['sp500', 'wti'], 'sp500'), level: n(hs.level, 50, 150, 100), start: /^\d{4}-\d\d-\d\d$/.test(hs.start) ? hs.start : '' } };
+}
+function cleanChain(c) {
+  const nul = v => v == null ? null : +v, side = a => a.map(([k, mid, iv]) => { if (!(+k > 0)) throw 0; return [+k, nul(mid), nul(iv)]; });
+  return { kind: 'chain', name: String(c.name || ''), S: nul(c.S), date: String(c.date), count: +c.count, exps: c.exps.map(e => { if (!(+e.d > 0)) throw 0; return { d: +e.d, date: String(e.date), C: side(e.C), P: side(e.P) }; }) };
+}
 function start(saved) {
   if (!valid(saved)) try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (valid(saved)) st = { ...st, ...saved, mk: { ...st.mk, ...(saved.mk || {}) }, hs: { ...st.hs, ...(saved.hs || {}) }, dk: { ...st.dk, ...(saved.dk || {}) } };
-  if (!kind(st.mk.kind)) st.mk.kind = 'stock';
-  if (st.mk.how === 'chain') try { chain = JSON.parse(localStorage.getItem(CKEY)); } catch {}
+  if (valid(saved)) st = clean(saved);
+  if (st.mk.how === 'chain') try { const c0 = JSON.parse(localStorage.getItem(CKEY)); chain = c0 && cleanChain(c0); } catch {}
   $('uName').value = st.mk.name; 
   view(); legs(); library(); render(); checkLive();
   const h = location.hash.slice(1); if (h && h !== st.id && LIB.some(s => s.id === h)) choose(h);
   let w = 0; const ro = new ResizeObserver(() => { if (innerWidth !== w) { w = innerWidth; render(); } }); ro.observe(document.body);
   const again = () => { mapKey = ''; render(); };
-  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', again); new MutationObserver(again).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  $('look').onclick = () => { look(document.documentElement.dataset.look !== 'dark'); again(); };
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data);
 }

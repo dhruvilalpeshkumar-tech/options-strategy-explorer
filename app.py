@@ -30,6 +30,11 @@ FUTURES = {"CL", "BZ", "NG", "GC", "SI", "HG", "ZC", "ZS", "ZW"}
 TARGET_DAYS = (15, 30, 45, 60, 80, 120, 200, 300)  # expiries the strategies ask for
 ALPACA = "https://data.alpaca.markets/v1beta1/options/snapshots/"
 OCC = re.compile(r"([A-Z0-9]+?)(\d{2})(\d{2})(\d{2})([CP])(\d{8})")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+       "form-action 'none'; frame-ancestors 'none'")
+MAX_REPLY = 20_000_000  # bytes accepted from Alpaca in one answer
+MAX_SAVED = 64  # tickers kept in memory
 KEEP_SECONDS = 300  # how long a loaded ticker is reused before asking Yahoo again
 
 
@@ -118,13 +123,26 @@ def choose_expiries(days, today):
     return sorted(picked)
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Following a redirect would send the key to another address, so treat one as an error."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+ALPACA_OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def alpaca_get(symbol, params, pair):
     request = urllib.request.Request(
         ALPACA + quote(symbol, safe="") + "?" + urlencode(params),
         headers={"APCA-API-KEY-ID": pair[0], "APCA-API-SECRET-KEY": pair[1], "Accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=15) as reply:
-        return json.load(reply)
+    with ALPACA_OPENER.open(request, timeout=15) as reply:
+        body = reply.read(MAX_REPLY + 1)
+    if len(body) > MAX_REPLY:
+        raise ValueError("reply too large")
+    return json.loads(body)
 
 
 def alpaca_quotes(symbol, price, today, pair, get):
@@ -203,14 +221,38 @@ def options(symbol, price, ticker=yf.Ticker, get=alpaca_get, pair=None, today=No
     return {"date": str(today), "source": "yahoo", "time": when, "quotes": quotes, "why": why}
 
 
+# Only these files are ever sent, whatever address is asked for
+FILES = {"/" + file.name: file for file in ROOT.iterdir() if file.is_file() and file.suffix in TYPES}
+FILES["/"] = ROOT / "index.html"
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows, reusing the address would let a second program answer on the same port
+    allow_reuse_address = os.name != "nt"
+
+
 class Handler(BaseHTTPRequestHandler):
+    server_version = "explorer"
+    sys_version = ""
+    timeout = 20
     loader = staticmethod(load)
     quoter = staticmethod(lambda symbol, price: options(symbol, price, pair=keys()))
     saved = {}
     lock = threading.Lock()
 
     def do_GET(self):
-        url = urlsplit(self.path)
+        # Another website could point its own name at this computer, or call this server from the
+        # visitor's browser. Answer only to this computer's names and to this app's own page.
+        port = self.server.server_port
+        if self.headers.get("Host", "").lower() not in (f"localhost:{port}", f"127.0.0.1:{port}"):
+            return self.reply(403, b"Open this app at http://localhost", "text/plain")
+        try:
+            url = urlsplit(self.path)
+        except ValueError:
+            return self.reply(400, b"Bad address", "text/plain")
+        if url.path.startswith("/api/") and self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return self.json(403, {"error": "Only this app's own page can ask for prices."})
         if url.path == "/api/market":
             return self.market(parse_qs(url.query))
         if url.path == "/api/options":
@@ -221,8 +263,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 price = 0.0
             return self.answer(("options", symbol), lambda: self.quoter(symbol, price))
-        file = (ROOT / (url.path.lstrip("/") or "index.html")).resolve()
-        if ROOT not in file.parents or file.suffix not in TYPES or not file.is_file():
+        file = FILES.get(url.path)
+        if file is None:
             return self.reply(404, b"Not found", "text/plain")
         self.reply(200, file.read_bytes(), TYPES[file.suffix])
 
@@ -239,6 +281,9 @@ class Handler(BaseHTTPRequestHandler):
                 when, data = self.saved.get(key, (0, None))
                 if data is None or time.time() - when > KEEP_SECONDS:
                     data = fetch()
+                    self.saved.pop(key, None)
+                    while len(self.saved) >= MAX_SAVED:
+                        self.saved.pop(next(iter(self.saved)))
                     self.saved[key] = (time.time(), data)
             self.json(200, data)
         except DataError as error:
@@ -255,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
         self.wfile.write(body)
 
@@ -264,9 +313,13 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
+    try:
+        server = Server(("127.0.0.1", port), Handler)  # this address cannot be reached from other computers
+    except OSError:
+        raise SystemExit(f"Port {port} is already in use. Close the other copy of this app, then try again.")
     print("Option quotes: " + ("Alpaca, using your key" if keys() else "Yahoo Finance"))
     print(f"Open http://localhost:{port}  (press Ctrl+C to stop)")
     try:
-        ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
         pass

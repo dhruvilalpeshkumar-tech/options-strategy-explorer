@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>
-<nav class="band" aria-label="Pages"><div><a href="#explorer" id="nE">Explorer</a><a href="#guide" id="nG">Guide</a></div></nav>
+<nav class="band" aria-label="Pages"><div><a href="#explorer" id="nE">Explorer</a><a href="#guide" id="nG">Guide</a><button id="look" type="button">Dark look</button></div></nav>
 <div id="guide" hidden>
 <header class="band night"><h1>What this explorer does, who it is for and where it falls short</h1>
   <p class="big">Pick an option strategy and see how it makes money, how its risks behave, and how a trading desk would hedge it. Then test that hedge on real prices.</p></header>
@@ -19,7 +19,8 @@
   <tr><td>Starting stock</td><td>Made up, at $100 with 25% volatility</td></tr>
   <tr><td>A stock or commodity you choose</td><td>The price and volatility you type, the file you load<span class="online" hidden>, or <span class="alpaca">Alpaca market data for a US ticker</span><span class="yahoo" hidden>delayed prices from Yahoo Finance</span></span></td></tr>
   <tr><td>Option prices with a loaded chain</td><td>Matched to the market prices in your file</td></tr>
-  <tr><td>Option prices without one</td><td>A model, with one volatility for every strike</td></tr>
+  <tr class="yahoo" hidden><td>Option prices for a ticker you load</td><td>A model, with a volatility for each strike taken from a curve fitted to the market quotes</td></tr>
+  <tr><td>Option prices without a chain or quotes</td><td>A model, with one volatility for every strike</td></tr>
   <tr><td>The 250 futures in the desk view</td><td>Simulated at random</td></tr>
   <tr><td>Prices in the history test</td><td>Real daily closes of the S&amp;P 500 (2019 to 2020) and WTI crude oil (2009 to 2026)</td></tr>
   <tr><td>Option prices in the history test</td><td>Modelled from the VIX or OVX volatility index on each real day</td></tr></tbody></table></div></section>
@@ -27,7 +28,7 @@
   <div><h3>Prices are not official quotes</h3><p class="offline">The page cannot fetch quotes. You type them or load a file, so they are only as fresh as what you put in.</p><p class="yahoo" hidden>Prices come from Yahoo Finance, for personal use, and can be about 15 minutes old. They cover anything priced in US dollars. Option prices on the page are worked out by the model from past price moves. For stocks, ETFs and indexes, real quotes from Alpaca or Yahoo Finance are shown beside them. Quotes are not available for commodity futures.</p><p class="alpaca" hidden>Live data covers US stocks and ETFs only, and needs an access code. Stock prices come from one exchange, IEX. Option quotes are Alpaca's free indicative feed, which delays trades and changes quotes slightly.</p></div>
   <div><h3>No early exercise</h3><p>Options are priced as if they can only be exercised at expiry. Most US stock options, and many commodity options, can be exercised sooner. This matters most for deep in-the-money options and around dividends.</p></div>
   <div><h3>Prices move smoothly in the model</h3><p>Real markets jump and volatility changes from day to day. The desk view adds one jump if you ask for it, and the history test uses what really happened.</p></div>
-  <div><h3>Each strike keeps its volatility</h3><p>When the price moves, a loaded chain's volatilities stay attached to their strikes and shift up or down together. Real volatility curves also bend and twist.</p></div>
+  <div><h3>Each strike keeps its volatility</h3><p>When the price moves, volatilities from a loaded chain or the fitted curve stay attached to their strikes and shift up or down together. Real volatility curves also bend and twist. The history test uses one volatility for every strike, because old option prices are not available.</p></div>
   <div><h3>One strategy at a time</h3><p>A real desk nets thousands of trades and hedges the total within risk limits. Here the desk hedges one strategy alone.</p></div>
   <div><h3>Commodities are simplified</h3><p>One futures price is used for all expiries. In the history test, oil spot prices stand in for futures. The model also cannot price a negative price, such as oil on 20 April 2020.</p></div>
   <div><h3>The history is short</h3><p>The S&amp;P 500 data covers two years, one of them very unusual. Trades in the test overlap, so they are not independent evidence.</p></div>
@@ -81,6 +82,12 @@
 </header>
 <section class="band" id="theory"><h2 id="tHead">Theoretical prices</h2>
   <p id="tGap" hidden></p>
+  <div id="tCurve" hidden>
+    <div class="desk-in"><label>Volatility in the model<select id="tMode"><option value="curve">Varies by strike, fitted to market quotes</option><option value="flat">One for every strike, from past price moves</option></select></label></div>
+    <h3 class="lead">Volatility by strike</h3>
+    <div class="key"><span><i></i><span id="tK1">Used by the model</span></span><span class="dot"><i></i>Market quotes</span></div>
+    <svg id="tSkew" role="img" aria-label="Volatility by strike, for the model and the market"></svg>
+  </div>
   <p class="soft small" id="tNote"></p>
   <div class="cols"><div><h3>This strategy</h3><div class="scroll" id="tLegs"></div></div>
   <div><div class="between"><h3 id="tExp">Every strike near the price</h3><label class="inline">Days to expiry <input type="number" id="tDays" min="1" max="1500" step="1"></label></div><div class="scroll" id="tChain"></div></div></div>

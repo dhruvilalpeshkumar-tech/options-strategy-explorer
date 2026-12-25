@@ -8,7 +8,7 @@ import threading
 import urllib.error
 import urllib.request
 from datetime import date
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -112,7 +112,65 @@ def fake_load(symbol, kind):
 def serve(port=0):
     app.Handler.loader = staticmethod(fake_load)
     app.Handler.quoter = staticmethod(lambda s, p: app.options(s, p, FakeTicker, fake_alpaca, ("key", "secret"), TODAY))
-    return ThreadingHTTPServer(("127.0.0.1", port), app.Handler)
+    return app.Server(("127.0.0.1", port), app.Handler)
+
+
+def check_security(server, base):
+    def ask(path, headers=None, method="GET"):
+        request = urllib.request.Request(base + path, headers=headers or {}, method=method)
+        try:
+            with urllib.request.urlopen(request) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    port = server.server_port
+    for host in ("evil.example", f"evil.example:{port}", "localhost", f"localhost.evil.example:{port}", ""):
+        for path in ("/", "/api/market?symbol=TEST"):
+            assert ask(path, {"Host": host})[0] == 403, (host, path)
+    assert ask("/", {"Host": f"localhost:{port}"})[0] == 200
+    for site in ("cross-site", "same-site"):
+        assert ask("/api/market?symbol=TEST", {"Sec-Fetch-Site": site})[0] == 403, site
+        assert ask("/", {"Sec-Fetch-Site": site})[0] == 200, "a link to the page still opens"
+    assert ask("/api/market", {"Sec-Fetch-Site": "same-origin"})[0] == 200
+    status, headers, _ = ask("/")
+    policy = headers["Content-Security-Policy"]
+    assert "script-src 'self';" in policy and "frame-ancestors 'none'" in policy
+    assert headers["X-Content-Type-Options"] == "nosniff" and "Python" not in headers["Server"]
+    assert "Access-Control-Allow-Origin" not in headers
+    for method in ("POST", "PUT", "DELETE", "OPTIONS"):
+        assert ask("/api/market", method=method)[0] == 501, method
+    for path in ("/..%5capp.py", "/%5c%5cevil%5cshare%5cx.html", "/C:/Windows/win.ini", "/public/../app.py",
+                 "/index.html/", "/index.html%00", "/tests/test_app.py", "/history-sp500.csv/../../app.py"):
+        assert ask(path)[0] == 404, path
+    for i in range(app.MAX_SAVED + 20):
+        app.Handler.saved[("filler", i)] = (0, {})
+    assert ask("/api/market?symbol=FRESH")[0] == 200 and len(app.Handler.saved) <= app.MAX_SAVED
+
+    # a redirect must not carry the key to another address
+    seen = []
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    trap = HTTPServer(("127.0.0.1", 0), Redirect)
+    threading.Thread(target=trap.serve_forever, daemon=True).start()
+    original, app.ALPACA = app.ALPACA, f"http://127.0.0.1:{trap.server_port}/"
+    try:
+        app.alpaca_get("TEST", {}, ("key", "secret"))
+        raise AssertionError("redirect was followed")
+    except urllib.error.HTTPError as error:
+        assert error.code == 302 and len(seen) == 1
+    finally:
+        app.ALPACA = original
+        trap.shutdown()
 
 
 def main():
@@ -151,6 +209,7 @@ def main():
     assert get("/")[0] == 200 and get("/app.js")[0] == 200
     for path in ("/../app.py", "/%2e%2e/app.py", "/app.py", "/../.env", "/.env", "//etc/passwd"):
         assert get(path)[0] == 404, path
+    check_security(server, base)
     server.shutdown()
     print("Python server checks passed")
 

@@ -13,9 +13,24 @@ python app.py
 
 Open http://localhost:8000, select "Change market", type a ticker such as AAPL and load it. Named commodities, such as crude oil, gold and corn, load their front-month futures.
 
-Prices come from Yahoo Finance through [yfinance](https://github.com/ranaroussi/yfinance) and can be about 15 minutes old. Theoretical option prices use Black-Scholes-Merton for stocks and Black-76 for futures, with volatility taken from how much the price moved over the last 30 trading days. Real bid and ask quotes are shown beside them for stocks, ETFs and indexes. There are no quotes for commodity futures.
+Prices come from Yahoo Finance through [yfinance](https://github.com/ranaroussi/yfinance) and can be about 15 minutes old. Theoretical option prices use Black-Scholes-Merton for stocks and Black-76 for futures. Real bid and ask quotes are shown beside them for stocks, ETFs and indexes. There are no quotes for commodity futures.
 
 Each person's own computer asks Yahoo for the prices, which Yahoo intends for personal use. Do not host `app.py` for other people.
+
+## Volatility by strike
+
+Market options at different strikes imply different volatilities, which is called skew. When quotes are loaded, the app fits an SVI curve (Gatheral's stochastic volatility inspired formula) to the out-of-the-money quotes of each expiry, weighted by vega. Curves that would imply a negative probability, and so a free butterfly spread, are rejected. The curve feeds the prices, the Greeks and the desk view. Between expiries, total variance is joined by a straight line. Prices are not checked for free trades between different expiries.
+
+You can switch back to one volatility for every strike, measured from the last 30 trading days. Commodity futures always use that. So does the history test, day by day, because old option prices are not available.
+
+## Security
+
+- `app.py` listens only on your own computer, and refuses requests that come from other websites or under another host name.
+- It sends only the files in `public/`. A key in `.env` is never sent to the page, and is only sent to Alpaca.
+- The page runs no script except its own files, and treats loaded files, quotes and saved settings as plain numbers and text.
+- Do not change `127.0.0.1` in `app.py` to open it to a network. It has no login.
+
+Please report a problem to the repository owner instead of posting it publicly.
 
 ## Optional: option quotes from Alpaca
 
