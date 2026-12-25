@@ -1,0 +1,16 @@
+// Runs the whole app on your own computer: node --env-file=.env server.js
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const api = require('./api/market.js');
+const ROOT = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.csv': 'text/csv' };
+
+function app(handle = api) {
+  return http.createServer((req, res) => {
+    let p; try { p = decodeURIComponent(req.url.split('?')[0]); } catch { res.statusCode = 400; return res.end('Bad address'); }
+    if (p === '/api/market') return handle(req, res);
+    const file = path.join(ROOT, p === '/' ? 'index.html' : p);
+    if (!file.startsWith(ROOT + path.sep) || !TYPES[path.extname(file)]) { res.statusCode = 404; return res.end('Not found'); }
+    fs.readFile(file, (e, data) => { if (e) { res.statusCode = 404; return res.end('Not found'); } res.setHeader('content-type', TYPES[path.extname(file)] + '; charset=utf-8'); res.end(data); });
+  });
+}
+module.exports = { app };
+if (require.main === module) { const port = process.env.PORT || 3000; app().listen(port, '127.0.0.1', () => console.log(`Open http://localhost:${port}`)); }

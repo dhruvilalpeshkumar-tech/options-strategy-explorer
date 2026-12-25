@@ -1,0 +1,8 @@
+{
+  "name": "options-strategy-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Explore option strategies, their Greeks, and how a trading desk hedges them",
+  "scripts": { "start": "node --env-file=.env server.js", "test": "node tests/engine.test.js && node tests/desk.test.js && node tests/market.test.js && node tests/api.test.js" },
+  "engines": { "node": ">=20.6" }
+}

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Options strategy explorer</title>
+<meta name="claude:search" content="An interactive options strategy visualizer and Greeks explainer. Pick from 26 strategies such as an iron condor, calendar or ratio spread, read its definition, and move price, time and volatility to see profit and loss and every Greek. Amber bands mark where a Greek flips sign, spikes or leaves neutral, with a short reason. Includes a price and time heatmap, a trading desk hedging simulator, a hedging test on real S&amp;P 500 and crude oil prices, option chain import a custom leg builder, and a guide to its uses and limits. Calm soft grey with blue, teal for plus, red for minus and amber for warnings.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<nav class="band" aria-label="Pages"><div><a href="#explorer" id="nE">Explorer</a><a href="#guide" id="nG">Guide</a></div></nav>
+<div id="guide" hidden>
+<header class="band night"><h1>What this explorer does, who it is for and where it falls short</h1>
+  <p class="big">Pick an option strategy and see how it makes money, how its risks behave, and how a trading desk would hedge it. Then test that hedge on real prices.</p></header>
+<section class="band"><h2>What you can do</h2><div class="can" id="gCan"></div></section>
+<section class="band night"><h2>Who it is for</h2><div class="three">
+  <article><h3>People learning options</h3><p>You know what a call and a put are, and want to understand spreads, condors and calendars. Start with a building block, then move one strike at a time.</p></article>
+  <article><h3>Traders and investors</h3><p>You want to see where a position's risk changes before it does. Load your own ticker and look at the days before expiry.</p></article>
+  <article><h3>Students of risk and hedging</h3><p>You want to see what a desk does after it sells an option, what that costs, and when hedging fails.</p></article></div>
+  <p style="margin-top:22px">It is not for placing trades, valuing a real book or deciding what to buy. It gives no financial advice.</p></section>
+<section class="band"><h2>What is real and what is modelled</h2><div class="scroll"><table class="stack" id="gReal"><thead><tr><th>Part</th><th>Where it comes from</th></tr></thead><tbody>
+  <tr><td>Starting stock</td><td>Made up, at $100 with 25% volatility</td></tr>
+  <tr><td>A stock or commodity you choose</td><td>The price and volatility you type, the file you load<span class="online" hidden>, or <span class="alpaca">Alpaca market data for a US ticker</span><span class="yahoo" hidden>delayed prices from Yahoo Finance</span></span></td></tr>
+  <tr><td>Option prices with a loaded chain</td><td>Matched to the market prices in your file</td></tr>
+  <tr><td>Option prices without one</td><td>A model, with one volatility for every strike</td></tr>
+  <tr><td>The 250 futures in the desk view</td><td>Simulated at random</td></tr>
+  <tr><td>Prices in the history test</td><td>Real daily closes of the S&amp;P 500 (2019 to 2020) and WTI crude oil (2009 to 2026)</td></tr>
+  <tr><td>Option prices in the history test</td><td>Modelled from the VIX or OVX volatility index on each real day</td></tr></tbody></table></div></section>
+<section class="band night"><h2>Limits to keep in mind</h2><div class="limits">
+  <div><h3>Prices are not official quotes</h3><p class="offline">The page cannot fetch quotes. You type them or load a file, so they are only as fresh as what you put in.</p><p class="yahoo" hidden>Prices come from Yahoo Finance, for personal use, and can be about 15 minutes old. They cover anything priced in US dollars. Option prices are worked out by the model from past price moves, so they will differ from the market.</p><p class="alpaca" hidden>Live data covers US stocks and ETFs only, and needs an access code. Stock prices come from one exchange, IEX. Option quotes are Alpaca's free indicative feed, which delays trades and changes quotes slightly.</p></div>
+  <div><h3>No early exercise</h3><p>Options are priced as if they can only be exercised at expiry. Most US stock options, and many commodity options, can be exercised sooner. This matters most for deep in-the-money options and around dividends.</p></div>
+  <div><h3>Prices move smoothly in the model</h3><p>Real markets jump and volatility changes from day to day. The desk view adds one jump if you ask for it, and the history test uses what really happened.</p></div>
+  <div><h3>Each strike keeps its volatility</h3><p>When the price moves, a loaded chain's volatilities stay attached to their strikes and shift up or down together. Real volatility curves also bend and twist.</p></div>
+  <div><h3>One strategy at a time</h3><p>A real desk nets thousands of trades and hedges the total within risk limits. Here the desk hedges one strategy alone.</p></div>
+  <div><h3>Commodities are simplified</h3><p>One futures price is used for all expiries. In the history test, oil spot prices stand in for futures. The model also cannot price a negative price, such as oil on 20 April 2020.</p></div>
+  <div><h3>The history is short</h3><p>The S&amp;P 500 data covers two years, one of them very unusual. Trades in the test overlap, so they are not independent evidence.</p></div>
+  <div><h3>Costs are partial</h3><p>Trading costs for the hedge are included. Your own fees, bid and ask spreads, margin calls and tax are not.</p></div></div></section>
+<section class="band"><h2>How it was checked</h2><ul class="soft">
+  <li>Option prices and Greeks match worked textbook examples, and every Greek matches a separate numerical check.</li>
+  <li>The commodity model matches a separately written version of the Black-76 formula.</li>
+  <li>In the desk view and the history test, the profit breakdown adds up to the final result on every trade tested.</li>
+  <li>Loading was tested with files made in the layouts of Cboe, a typical broker and Yahoo Finance. It has not been tested with a fresh download from each site.</li></ul>
+  <div class="row"><a class="go" href="#explorer">Open the explorer</a></div></section>
+</div>
+<div id="explorer">
+<header id="hero" class="band">
+  <div class="between"><h1>Options strategy explorer</h1><button id="mkOpen" aria-expanded="false" aria-controls="market"><span id="mkNow"></span></button></div>
+  <div id="market" hidden>
+    <div class="desk-in">
+      <label>Market<select id="uKind"></select></label>
+      <label><span id="uNameL">Ticker or name (label only, no price lookup)</span><input type="text" id="uName" maxlength="24" placeholder="AAPL" autocomplete="off"></label>
+      <label>Current price ($)<input type="number" id="uPrice" min="0.01" step="any"></label>
+      <label>Implied volatility (%)<input type="number" id="uVol" min="1" max="400" step="any"></label>
+      <label><span id="uUnit">Shares per contract</span><input type="number" id="uMult" min="1" max="1000000" step="1"></label>
+      <button id="uUse" class="main">Use this market</button>
+    </div>
+    <form id="liveBox" class="live" hidden><label id="uCodeL">Access code<input type="password" id="uCode" autocomplete="current-password"></label><button id="uLive" class="main">Load live prices for this ticker</button></form>
+    <p class="soft small" id="uTip"></p>
+    <details id="uChain"><summary>Load real option prices or a price history</summary>
+      <p class="soft small">Paste a table or choose a CSV file. An option chain gives every leg its listed strike, expiry and own volatility. A daily price history gives a volatility estimate and can be used in the hedging test below. The file is read on this page and sent nowhere.</p>
+      <textarea id="uText" rows="5" aria-label="Option chain or price history" placeholder="Strike, Type, Bid, Ask, Expiration ..."></textarea>
+      <div class="row"><label class="file">Choose a file<input type="file" id="uFile" accept=".csv,.tsv,.txt,text/csv,text/plain"></label><button id="uLoad">Load the pasted table</button><button id="uDemo">Load a made-up example chain</button><label class="inline">Days to expiry, if the table has no dates <input type="number" id="uDays" min="1" max="1500" step="1"></label></div>
+      <p class="soft small">For US stocks, ETFs and indexes, <a id="uCboe" href="https://www.cboe.com/delayed_quotes/">Cboe's delayed quote page</a> shows the full chain one ticker at a time. Any broker's export also works if it has strike, call or put, expiry, bid and ask columns.</p>
+    </details>
+    <p id="uMsg" role="status"></p>
+  </div>
+  <div class="stage">
+    <div>
+      <div class="pick"><button id="prev" aria-label="Previous strategy">‹</button><select id="pick" aria-label="Strategy"></select><button id="next" aria-label="Next strategy">›</button></div>
+      <h2 id="name"></h2><p id="def"></p><p id="use"></p>
+    </div>
+    <div>
+      <div class="key"><span><i></i><span id="kNow"></span></span><span class="past"><i></i><span id="kExp"></span></span></div>
+      <svg id="pay" role="img" aria-label="Profit and loss by stock price"></svg>
+      <div class="slides">
+        <div class="slide"><label for="sPrice">Stock price</label><output id="oPrice"></output><input type="range" id="sPrice"></div>
+        <div class="slide"><label for="sDay">Days passed</label><output id="oDay"></output><input type="range" id="sDay" min="0" step="1"></div>
+        <div class="slide"><label for="sVol">Volatility change</label><output id="oVol"></output><input type="range" id="sVol" min="-15" max="40" step="1"></div>
+      </div>
+      <div class="row"><button id="play">Play time forward</button><button id="toDesk">See how a desk hedges it</button></div>
+    </div>
+  </div>
+  <dl class="facts" id="facts"></dl>
+</header>
+<section class="band" id="theory"><h2>Theoretical prices</h2>
+  <p class="soft small" id="tNote"></p>
+  <div class="cols"><div><h3>This strategy</h3><div class="scroll" id="tLegs"></div></div>
+  <div><div class="between"><h3>Every strike near the price</h3><label class="inline">Days to expiry <input type="number" id="tDays" min="1" max="1500" step="1"></label></div><div class="scroll" id="tChain"></div></div></div></section>
+<section id="trap" class="band"><div><h2>What catches people out</h2><p id="trapText"></p></div></section>
+<main>
+<section class="band"><span id="greekTop"></span><h2 id="gHead"></h2>
+  <p class="soft">Amber marks prices where a Greek stops doing what it did on day one: it flips sign, grows past twice its entry-day peak, or leaves neutral.</p>
+  <div class="key" style="margin-top:14px"><span><i></i><span id="kNow2"></span></span><span class="past"><i></i>Entry day</span><span class="zone"><i></i>Misbehaving</span></div>
+  <div class="greeks" id="greeks"></div>
+  <details style="margin-top:28px"><summary>Show these numbers as a table</summary><div class="scroll" id="table"></div></details>
+</section>
+<section class="band" style="padding-top:0"><h2>Where trouble starts, across price and time</h2>
+  <p class="soft">Each column is a stock price and each row is a day, from entry at the top to expiry at the bottom. Select a point to move the whole page there.</p>
+  <div class="tabs" id="tabs"></div>
+  <div id="mapbox"><canvas id="map" role="img" aria-label="Heatmap of the selected Greek by price and day"></canvas><svg id="mapax" aria-hidden="true"></svg></div>
+  <div class="scale"><span id="mLo"></span><i></i><span id="mHi"></span><em></em><span>Edge of a misbehaving area</span></div>
+</section>
+<section class="band" style="padding-top:0"><h2>The Greeks behind the Greeks</h2>
+  <p class="soft">These second-order Greeks say how fast delta and vega themselves change, which is usually why a first-order Greek goes wrong. They change sign all the time, so they are not flagged.</p>
+  <div class="three" id="second"></div></section>
+<section class="band night" id="desk"><h2>How a trading desk manages it</h2>
+  <p data-a>A desk that writes options is not betting on direction. It charges a margin, cancels the delta with shares, and uses other options for the gamma and vega that shares cannot fix. Here is that job on this strategy, 100 at a time.</p>
+  <div class="desk-in">
+    <label>The desk<select id="kSide"><option value="1">Takes the other side of this strategy</option><option value="-1">Holds this strategy itself</option></select></label>
+    <label>Hedging method<select id="kHedge"></select></label>
+    <label>What happens halfway<select id="kShock"><option value="none">Nothing unusual</option><option value="crash">Stock gaps down 12%, volatility +12</option><option value="rally">Stock gaps up 10%, volatility −3</option><option value="vol">Volatility +10, no gap</option></select></label>
+    <label>How much the stock really moves (% a year)<input type="number" id="kRv" min="1" max="200" step="1"></label>
+    <label>Margin charged (volatility points)<input type="number" id="kEdge" min="0" max="10" step="0.25"></label>
+    <label>Share trading cost (basis points)<input type="number" id="kBps" min="0" max="100" step="0.5"></label>
+  </div>
+  <h3 id="kHead" class="lead"></h3><p id="kLesson"></p>
+  <div id="kRows" class="methods"></div>
+  <p class="soft small">Bars cover the middle 90% of 250 simulated futures, and the tick is the average. Select a method to use it below.</p>
+
+  <div class="between"><h3 class="lead">One possible future, day by day</h3><button id="kNew">Try another future</button></div>
+  <div class="slide"><label for="kDay">Day at the desk</label><output id="oKDay"></output><input type="range" id="kDay" min="0" step="1"></div>
+  <p id="kStory" class="story"></p>
+  <div class="three" id="kCharts"></div>
+  <div class="cols"><div><h3>The book on this day</h3><div class="scroll" id="kBook"></div><p class="soft small" id="kOpen"></p></div>
+  <div><h3>What made and lost the money</h3><div id="kWhy" class="whyrows"></div></div></div>
+  <h3 class="lead">Stress test for this day</h3>
+  <p class="soft">What the hedged book gains or loses if the market jumps before the desk can trade. The amber cell is the worst case shown.</p>
+  <div class="scroll" id="kStress"></div>
+</section>
+<section class="band" id="real"><h2 id="rHead">Tested on real prices</h2>
+  <p>The desk above, replayed on what actually happened. Every five trading days it opens this strategy on $1 million of the market, hedges it with your chosen method, side and costs, and holds it to the first expiry.</p>
+  <div class="desk-in">
+    <label>Price history<select id="rSet"></select></label>
+    <label>Hedging method<select id="rHedge"></select></label>
+    <label>Option price as a share of the volatility index (%)<input type="number" id="rLevel" min="50" max="150" step="1"></label>
+  </div>
+  <p id="rNote" class="soft small" style="margin-top:12px"></p>
+  <p id="rLesson" style="margin-top:14px"></p>
+  <h3 class="lead">Result of every trade, by start date</h3>
+  <div class="key"><span><i></i>With this hedge</span><span class="past"><i></i>No hedge</span></div>
+  <svg id="rAll" role="img" aria-label="Profit or loss of each historical trade by start date"></svg>
+  <div class="tabs" id="rPick"></div>
+  <h3 id="rEp"></h3><p id="rStory" class="story" style="min-height:0"></p>
+  <div class="three" id="rCharts"></div>
+  <div class="cols"><div><h3>Methods compared on this history</h3><div class="scroll" id="rTable"></div></div>
+  <div><h3>Where this trade's money came from</h3><div id="rWhy" class="whyrows"></div></div></div>
+  <p id="rSrc" class="soft small" style="margin-top:20px"></p>
+</section>
+<section class="band" id="build"><h2>Build your own version</h2>
+  <p class="soft">Change any leg or assumption and everything above updates.</p>
+  <div class="cols"><div><div id="legs"></div><div class="row"><button id="add">Add a leg</button><button id="reset">Reset strategy</button></div></div>
+  <div class="mk"><label>Entry stock price ($)<input type="number" id="mS" min="1" max="100000" step="any"></label><label>Implied volatility (%)<input type="number" id="mV" min="5" max="300" step="any"></label><label>Interest rate (%)<input type="number" id="mR" min="-5" max="30" step="any"></label><label id="mQl">Dividend yield (%)<input type="number" id="mQ" min="0" max="30" step="any"></label></div></div>
+</section>
+<section class="band"><h2>Browse all strategies</h2>
+  <div class="find"><input type="search" id="find" placeholder="Search strategies" aria-label="Search strategies"><div class="tabs" id="outs"></div></div>
+  <div class="lib" id="lib"></div></section>
+<section class="band" id="notes" style="padding-top:0"><h2>How to read the numbers</h2><ul class="soft">
+  <li>Colours mean the same thing everywhere: teal is plus or profit, red is minus or loss, blue is the position right now, and amber means take care.</li>
+  <li>Prices are Black-Scholes-Merton model values, not market quotes. The starting stock is made up. Options are European, so early exercise is not modelled.</li>
+  <li>Without a loaded option chain, every leg starts with the same implied volatility. Real markets price each strike and expiry differently. Load a chain, or type a volatility for each leg, to include that.</li>
+  <li>Commodity options are priced on the futures contract with the Black-76 model. A calendar or diagonal uses one futures price for all its expiries, although real expiries usually have different futures months. Most exchange-traded commodity options also allow early exercise.</li>
+  <li>Greeks are dollars for the whole position, at the contract size of the chosen market. Theta is per calendar day. Vega and rho are per one percentage point.</li>
+  <li>When legs expire on different dates, "at expiry" means the first expiry, with the later legs still valued by the model.</li>
+  <li>The desk view simulates random stock paths with steady volatility, apart from the event you choose. The desk marks its book at the entry volatility, and its hedge options cost 0.25 volatility points to trade. Client shares are left out. A real desk hedges many trades as one book, within set risk limits.</li>
+  <li>Chance of profit is the model's probability of finishing above breakeven at the first expiry. It leaves out fees, spreads and assignment. This page is for learning and is not financial advice.</li></ul></section>
+</main>
+</div>
+<script src="engine.js"></script><script src="strategies.js"></script><script src="desk.js"></script><script src="market.js"></script><script src="app.js"></script></body></html>
