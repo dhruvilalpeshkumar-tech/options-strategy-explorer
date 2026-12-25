@@ -13,18 +13,21 @@ python app.py
 
 Open http://localhost:8000, select "Change market", type a ticker such as AAPL and load it. Named commodities, such as crude oil, gold and corn, load their front-month futures.
 
-Prices come from Yahoo Finance through [yfinance](https://github.com/ranaroussi/yfinance) and can be about 15 minutes old. Option prices are theoretical: Black-Scholes-Merton for stocks and Black-76 for futures, using how much the price moved over the last 30 trading days as volatility.
+Prices come from Yahoo Finance through [yfinance](https://github.com/ranaroussi/yfinance) and can be about 15 minutes old. Theoretical option prices use Black-Scholes-Merton for stocks and Black-76 for futures, with volatility taken from how much the price moved over the last 30 trading days. Real bid and ask quotes are shown beside them for stocks, ETFs and indexes. There are no quotes for commodity futures.
 
 Each person's own computer asks Yahoo for the prices, which Yahoo intends for personal use. Do not host `app.py` for other people.
 
-## Optional: real option quotes from Alpaca
+## Optional: option quotes from Alpaca
 
-With an Alpaca account, a second server loads real option quotes, so each strike gets its own market volatility. It needs [Node.js](https://nodejs.org) 20.6 or newer.
+Without a key, option quotes come from Yahoo Finance. To use your own free Alpaca account instead:
 
-1. Copy `.env.example` to `.env`. Fill in your key ID, your secret key and an access code you make up, at least 12 characters long.
-2. Run `npm start` and open http://localhost:3000.
+1. Copy `.env.example` to a file named `.env`, next to `app.py`.
+2. Fill in `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY`. Leave `ACCESS_CODE` empty.
+3. Stop the app with Ctrl+C and run `python app.py` again. It prints "Option quotes: Alpaca, using your key".
 
-Never commit `.env`. The access code is there because [Alpaca does not allow its API data to be redistributed](https://alpaca.markets/support/redistribute-alpaca-api).
+Alpaca's free feed gives quotes that are close to the real ones but not exact. If Alpaca cannot supply a ticker, such as an index, Yahoo is used and the page says so.
+
+Never commit or share `.env`. Each person needs their own key, because [Alpaca does not allow its API data to be redistributed](https://alpaca.markets/support/redistribute-alpaca-api).
 
 ## How it is organised
 
@@ -35,8 +38,8 @@ Never commit `.env`. The access code is there because [Alpaca does not allow its
 | `public/desk.js` | The hedging simulation and its profit breakdown |
 | `public/market.js` | Reading option chains and price histories, and the test on real prices |
 | `public/app.js` | The page itself |
-| `app.py` | The Python server that loads delayed prices |
-| `server.js`, `api/market.js`, `lib/alpaca.js` | The optional Alpaca server, which keeps the key private |
+| `app.py` | The Python server that loads delayed prices and option quotes |
+| `server.js`, `api/market.js`, `lib/alpaca.js` | A separate Node server for a private hosted copy, with an access code. Run it with `npm start` after filling in all of `.env` |
 
 Run the checks with `python tests/test_app.py` and `npm test`. They use made-up data and need no key.
 

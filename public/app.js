@@ -24,13 +24,14 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 // Markets with their contract size. Prices are quoted in dollars per unit.
 const KINDS = [['stock', 'Stock, ETF or index', 100, 'share', ''], ['CL', 'WTI crude oil futures', 1000, 'barrel', 40], ['BZ', 'Brent crude oil futures', 1000, 'barrel', 40], ['NG', 'Natural gas futures', 10000, 'MMBtu', 60], ['GC', 'Gold futures', 100, 'ounce', 20], ['SI', 'Silver futures', 5000, 'ounce', 35], ['HG', 'Copper futures', 25000, 'pound', 28], ['ZC', 'Corn futures', 5000, 'bushel', 28], ['ZS', 'Soybean futures', 5000, 'bushel', 20], ['ZW', 'Wheat futures', 5000, 'bushel', 32], ['other', 'Another futures contract', 1000, 'unit', 30]];
 const kind = k => KINDS.find(x => x[0] === k), isFut = () => st.mk.kind !== 'stock';
-let chain = null, userHist = null;
+let chain = null, userHist = null, mkt = null;   // mkt: market quotes shown beside the model
 const snap = k => { const s = k < 2 ? 0.01 : k < 10 ? 0.05 : k < 20 ? 0.25 : k < 60 ? 0.5 : k < 250 ? 1 : k < 1000 ? 5 : k < 10000 ? 10 : 50; return Math.max(s, +(Math.round(k / s) * s).toFixed(4)); };
 // Strikes are written for a $100 stock at 25% volatility, so spread them with the market's own volatility
 const target = (k, S, wide) => S * Math.exp(Math.log(k / 100) * wide);
 function preset(id, S, wide = st ? st.wide : 1) {
   const legs = LIB.find(s => s.id === id).legs.map(l => ({ ...l, k: l.t === 'S' ? 0 : target(l.k, S, wide) }));
   if (chain) return M.fit(chain, legs, { S, r: st.r / 100, q: (isFut() ? st.r : st.q) / 100 });
+  if (mkt) try { return M.fit(mkt.chain, legs, { S, r: st.r / 100, q: st.q / 100 }).map(l => ({ ...l, v: null })); } catch {}   // real contracts, still priced by the model
   const ks = [...new Set(legs.filter(l => l.t !== 'S').map(l => l.k))].sort((a, b) => a - b), map = {}; let last = 0;
   for (const k of ks) { let v = snap(k); while (v <= last) v = snap(v + (last < 2 ? 0.01 : last < 10 ? 0.05 : last < 20 ? 0.25 : last < 60 ? 0.5 : last < 250 ? 1 : last < 1000 ? 5 : last < 10000 ? 10 : 50)); map[k] = last = v; }
   return legs.map(l => l.t === 'S' ? l : { ...l, k: map[l.k] });
@@ -339,18 +340,31 @@ function walk() {
 /* ---------- theoretical prices ---------- */
 const opx = v => '$' + v.toFixed(st.S < 20 ? 3 : 2);
 function theory() {
-  const r = st.r / 100, m = { S: st.S, r, q: isFut() ? r : st.q / 100 }, front = E.front(st.legs), d = Math.min(1500, Math.max(1, Math.round(+$('tDays').value) || front));
-  const at = (t, k, days, v) => E.option(t, st.S, k, days / 365, r, m.q, v), unit = isFut() ? kind(st.mk.kind)[3] : 'share'; let sum = 0;
-  $('tLegs').innerHTML = `<table><thead><tr><th>Leg</th><th>Per ${unit}</th><th>Cost or credit</th></tr></thead><tbody>${st.legs.map(l => {
-    const p = l.t === 'S' ? st.S : at(l.t, l.k, l.d, l.v ?? st.iv / 100).price, v = l.t === 'S' && isFut() ? 0 : -l.q * p * st.mk.mult; sum += v;
-    return `<tr><th scope="row">${l.q > 0 ? 'Buy' : 'Sell'} ${Math.abs(l.q)} ${l.t === 'S' ? (isFut() ? 'futures' : `× ${st.mk.mult} shares`) : `${px(l.k)} ${l.t === 'C' ? 'call' : 'put'}, ${plural(l.d, 'day')}`}</th><td>${l.t === 'S' ? px(p) : opx(p)}</td><td>${signed(v)}</td></tr>`; }).join('')}<tr class="here"><th scope="row">Whole strategy</th><td></td><td>${signed(sum)}</td></tr></tbody></table>`;
-  const raw = st.S * st.iv / 100 * Math.sqrt(d / 365) / 3, p10 = 10 ** Math.floor(Math.log10(raw)), step = [1, 2.5, 5, 10].map(x => x * p10).find(x => x >= raw), mid = Math.round(st.S / step), rows = [];
-  for (let i = mid + 6; i >= mid - 6; i--) { const k = +(i * step).toPrecision(8); if (k > 0) rows.push(k); }
-  $('tChain').innerHTML = `<table><thead><tr><th>Strike</th><th>Call</th><th>Call delta</th><th>Put</th><th>Put delta</th><th>Volatility</th></tr></thead><tbody>${rows.map(k => {
-    const v = t => (chain && M.legVol(chain, { t, k, d }, m)) || st.iv / 100, vc = v('C'), vp = v('P'), a = at('C', k, d, vc), b = at('P', k, d, vp);
-    return `<tr${k === +(mid * step).toPrecision(8) ? ' class="here"' : ''}><th scope="row">$${+k.toFixed(4)}</th><td>${opx(a.price)}</td><td>${num(a.delta, 2)}</td><td>${opx(b.price)}</td><td>${num(b.delta, 2)}</td><td>${num((vc + vp) * 50, 1)}%</td></tr>`; }).join('')}</tbody></table>`;
-  $('tDays').placeholder = front;
-  $('tNote').textContent = `Priced with ${isFut() ? 'Black-76' : 'Black-Scholes-Merton'} at ${px(st.S)}, a ${num(st.r, 1)}% interest rate${isFut() ? '' : ` and a ${num(st.q, 1)}% dividend yield`}. ` + (chain ? 'Volatility comes from the option chain you loaded.' : st.mk.how === 'history' ? 'Volatility is how much the price moved over the last 30 trading days. Market prices usually differ, because traders price in what they expect next.' : 'Volatility is the figure you typed, or the example.') + ' These are model values, not quotes.';
+  const r = st.r / 100, m = { S: st.S, r, q: isFut() ? r : st.q / 100 }, front = E.front(st.legs), ask = Math.min(1500, Math.max(1, Math.round(+$('tDays').value) || front));
+  const exp = mkt && M.near(mkt.chain.exps, ask), d = exp ? exp.d : ask, at = (t, k, days, v) => E.option(t, st.S, k, days / 365, r, m.q, v), unit = isFut() ? kind(st.mk.kind)[3] : 'share';
+  let sum = 0, real = 0, gap = false; const two = q => q ? `${opx(q[0])} to ${opx(q[1])}` : 'No quote';
+  const rowsL = st.legs.map(l => {
+    const S = l.t === 'S', p = S ? st.S : at(l.t, l.k, l.d, l.v ?? st.iv / 100).price, cost = x => S && isFut() ? 0 : -l.q * x * st.mk.mult, q = mkt && !S ? mkt.get(l.t, l.k, l.d) : null, rp = S ? p : q && q[l.q > 0 ? 1 : 0];
+    sum += cost(p); if (rp == null) gap = true; else real += cost(rp);
+    return `<tr><th scope="row">${l.q > 0 ? 'Buy' : 'Sell'} ${Math.abs(l.q)} ${S ? (isFut() ? 'futures' : `× ${st.mk.mult} shares`) : `${px(l.k)} ${l.t === 'C' ? 'call' : 'put'}, ${plural(l.d, 'day')}`}</th><td>${S ? px(p) : opx(p)}</td>${mkt ? `<td>${S ? px(p) : two(q)}</td>` : ''}<td>${signed(cost(p))}</td>${mkt ? `<td>${rp == null ? '' : signed(cost(rp))}</td>` : ''}</tr>`; }).join('');
+  $('tLegs').innerHTML = `<table><thead><tr><th>Leg</th>${mkt ? `<th>Model per ${unit}</th><th>Market bid to ask</th><th>Model cost or credit</th><th>Market cost or credit</th>` : `<th>Per ${unit}</th><th>Cost or credit</th>`}</tr></thead><tbody>${rowsL}<tr class="here"><th scope="row">Whole strategy</th><td></td>${mkt ? '<td></td>' : ''}<td>${signed(sum)}</td>${mkt ? `<td>${gap ? 'Not all quoted' : signed(real)}</td>` : ''}</tr></tbody></table>`;
+  const raw = st.S * st.iv / 100 * Math.sqrt(d / 365) / 3, p10 = 10 ** Math.floor(Math.log10(raw)), step = [1, 2.5, 5, 10].map(x => x * p10).find(x => x >= raw), mid = Math.round(st.S / step); let ks = [];
+  for (let i = mid + 6; i >= mid - 6; i--) { const k = +(i * step).toPrecision(8); if (k > 0) ks.push(k); }
+  if (exp) { const all = [...new Set([...exp.C, ...exp.P].map(x => x[0]))]; ks = [...new Set(ks.map(k => M.near(all, k, x => x)))].sort((a, b) => b - a); }
+  const atm = M.near(ks, st.S, x => x);
+  $('tChain').innerHTML = `<table><thead><tr><th>Strike</th>${mkt ? '<th>Call model</th><th>Call market</th><th>Call delta</th><th>Put model</th><th>Put market</th><th>Put delta</th><th>Market volatility</th>' : '<th>Call</th><th>Call delta</th><th>Put</th><th>Put delta</th><th>Volatility</th>'}</tr></thead><tbody>${ks.map(k => {
+    const v = t => (chain && M.legVol(chain, { t, k, d }, m)) || st.iv / 100, vc = v('C'), vp = v('P'), a = at('C', k, d, vc), b = at('P', k, d, vp), out = k >= st.S ? 'C' : 'P', q = mkt && mkt.get(out, k, d), iv = q && E.implied(out, (q[0] + q[1]) / 2, st.S, k, d / 365, r, m.q);
+    return `<tr${k === atm ? ' class="here"' : ''}><th scope="row">$${+k.toFixed(4)}</th><td>${opx(a.price)}</td>${mkt ? `<td>${two(mkt.get('C', k, d))}</td>` : ''}<td>${num(a.delta, 2)}</td><td>${opx(b.price)}</td>${mkt ? `<td>${two(mkt.get('P', k, d))}</td>` : ''}<td>${num(b.delta, 2)}</td><td>${mkt ? (iv ? num(iv * 100, 1) + '%' : '') : num((vc + vp) * 50, 1) + '%'}</td></tr>`; }).join('')}</tbody></table>`;
+  $('tDays').placeholder = front; $('theory').classList.toggle('both', !!mkt); $('tHead').textContent = mkt ? 'Theoretical prices beside the market' : 'Theoretical prices'; $('tExp').textContent = exp ? `Strikes expiring ${exp.date}, in ${plural(d, 'day')}` : 'Every strike near the price';
+  let gapText = '';
+  if (mkt) try {
+    const lv = M.legVol(mkt.chain, { t: 'C', k: st.S, d }, m), lp = M.legVol(mkt.chain, { t: 'P', k: st.S, d }, m), iv = (lv + lp) * 50, diff = iv - st.iv;
+    if (lv && lp) gapText = `For this expiry the market is pricing about ${num(iv, 0)}% volatility and the model uses ${num(st.iv, 0)}%, ${Math.round(iv) === Math.round(st.iv) ? 'so the two are close.' : diff > 0 ? 'so options near the price cost more than the model says.' : 'so options near the price cost less than the model says.'}`;
+  } catch {}
+  $('tGap').textContent = gapText; $('tGap').hidden = !gapText;
+  $('tSrc').textContent = !mkt ? '' : (mkt.source === 'alpaca' ? `Market quotes come from Alpaca's free feed${mkt.time ? `, the newest from ${new Date(mkt.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}. They are close to the real quotes but not exact.` : `Market quotes come from Yahoo Finance and are about 15 minutes old while the market is open.${mkt.why ? ` ${mkt.why}, so Yahoo is used instead.` : ''}`) + ' The market cost or credit assumes you buy at the ask and sell at the bid. Market volatility is worked out from the out-of-the-money option at each strike.';
+  $('tSrc').hidden = !mkt;
+  $('tNote').textContent = `Priced with ${isFut() ? 'Black-76' : 'Black-Scholes-Merton'} at ${px(st.S)}, a ${num(st.r, 1)}% interest rate${isFut() ? '' : ` and a ${num(st.q, 1)}% dividend yield`}. ` + (chain ? 'Volatility comes from the option chain you loaded.' : st.mk.how === 'history' ? 'Volatility is how much the price moved over the last 30 trading days.' + (mkt ? '' : ' Market prices usually differ, because traders price in what they expect next.') : 'Volatility is the figure you typed, or the example.') + (mkt ? '' : ' These are model values, not quotes.');
 }
 
 /* ---------- choosing a market ---------- */
@@ -366,9 +380,10 @@ function marketForm(kd = st.mk.kind, fresh) {
   const k = kind(kd), fut = kd !== 'stock';
   $('uKind').value = kd; $('uUnit').textContent = fut ? `${cap(k[3] === 'MMBtu' ? 'MMBtu' : k[3] + 's')} per contract` : 'Shares per contract';
   $('uMult').value = fresh ? k[2] : st.mk.mult; $('uPrice').value = fresh ? '' : st.S; $('uVol').value = fresh ? k[4] : +st.iv.toFixed(1); $('uName').value = fresh ? '' : st.mk.name;
-  $('uTip').textContent = fut ? `Type the futures price in dollars per ${k[3]}. ${'ZC ZS ZW'.includes(kd) ? 'Grain prices are quoted in cents, so enter 450 cents as 4.50. ' : ''}The volatility shown is only a starting guess, so replace it with a quoted one.${yahoo && kd !== 'other' ? ' Or load the front-month contract with the button.' : ''}` : yahoo ? 'Type any ticker priced in US dollars, such as AAPL or SPY, and load it. Prices can be about 15 minutes old. Options are then priced by the model, not quoted.' : isLive ? 'Type a US ticker and load it. For other markets, type the price and volatility yourself, or load a chain below.' : 'This page cannot fetch live prices, so type the price and volatility, or load a chain below. Any listed stock works, in any country.';
+  $('uTip').textContent = fut ? `Type the futures price in dollars per ${k[3]}. ${'ZC ZS ZW'.includes(kd) ? 'Grain prices are quoted in cents, so enter 450 cents as 4.50. ' : ''}The volatility shown is only a starting guess, so replace it with a quoted one.${yahoo && kd !== 'other' ? ' Or load the front-month contract with the button.' : ''}` : yahoo ? 'Type any ticker priced in US dollars, such as AAPL or SPY, and load it. Prices can be about 15 minutes old. Options are priced by the model, with real quotes beside them for stocks, ETFs and indexes.' : isLive ? 'Type a US ticker and load it. For other markets, type the price and volatility yourself, or load a chain below.' : 'This page cannot fetch live prices, so type the price and volatility, or load a chain below. Any listed stock works, in any country.';
 }
-function useMarket(mk, S, iv, q = 0) {
+function useMarket(mk, S, iv, q = 0, quotes = null) {
+  mkt = quotes; $('tDays').value = '';
   st.mk = mk; st.S = +S.toPrecision(8); st.iv = +(iv * 100).toFixed(2); st.q = +(q * 100).toFixed(2); st.wide = Math.min(4, Math.max(0.2, iv / 0.25)); st.dk.rv = Math.max(1, Math.round(iv * 100));
   mapKey = ''; saveChain(); marketForm(); choose(st.id);
 }
@@ -400,6 +415,7 @@ async function checkLive() {
   for (const e of document.querySelectorAll('.alpaca')) e.hidden = yahoo; for (const e of document.querySelectorAll('.yahoo')) e.hidden = !yahoo; $('uCodeL').hidden = yahoo; $('uLive').textContent = LOAD();
   if (!$('market').hidden) marketForm();
 }
+const SOURCE = { alpaca: 'Alpaca', yahoo: 'Yahoo Finance' };
 const LOAD = () => yahoo ? 'Load delayed prices' : 'Load live prices for this ticker';
 async function loadLive() {
   const kd = yahoo ? $('uKind').value : 'stock', fut = kd !== 'stock'; if (kd === 'other') return say('Pick one of the named commodities, or type the price yourself.', true);
@@ -415,8 +431,13 @@ async function loadLive() {
     if (x.history) { userHist = { ...x.history, name: `${t}, ${M.iso(x.history.d[0]).slice(0, 4)} to today`, fut, live: yahoo ? 'Yahoo Finance' : 'Alpaca' }; st.hs = { ...st.hs, set: 'user', start: '' }; realKey = ''; }
     chain = x.chain;
     if (chain) { try { M.fit(chain, LIB.find(s => s.id === st.id).legs.map(l => ({ ...l, k: l.t === 'S' ? 0 : target(l.k, lv.S, lv.iv / 0.25) })), { S: lv.S, r: st.r / 100, q: lv.q }); } catch { st.id = 'long-call'; } }
-    useMarket(mk, j.price, lv ? lv.iv : x.history.vol, lv ? lv.q : j.yield || 0);
-    say(`${t} at ${px(j.price)}, last traded ${at}. ` + (chain ? `Loaded ${chain.count.toLocaleString('en-US')} option prices across ${plural(chain.exps.length, chain.exps.length === 1 ? 'expiry' : 'expirie')}.` : `${yahoo ? 'Options are priced by the model' : 'No options were found, so options are priced by the model'}, using ${num(x.history.vol * 100, 1)}% volatility, which is how much the price moved over the last 30 trading days.`) + (x.history ? ' The hedging test below now uses its real price history.' : ''));
+    let quotes = null, none = '';
+    if (yahoo && !fut) try {
+      b.textContent = 'Loading option quotes...';
+      const o = await fetch(`api/options?symbol=${encodeURIComponent(t)}&price=${j.price}`), k = await o.json(); if (!o.ok) throw new Error(k.error); quotes = M.quotes(k, j.price); if (!quotes.chain) throw new Error('No option quotes were found for this ticker.');
+    } catch (e) { quotes = null; none = ' ' + (e instanceof TypeError || e instanceof SyntaxError ? 'The option quotes could not be loaded.' : e.message); }
+    useMarket(mk, j.price, lv ? lv.iv : x.history.vol, lv ? lv.q : j.yield || 0, quotes);
+    say(`${t} at ${px(j.price)}, last traded ${at}. ` + (chain ? `Loaded ${chain.count.toLocaleString('en-US')} option prices across ${plural(chain.exps.length, chain.exps.length === 1 ? 'expiry' : 'expirie')}.` : `${yahoo ? 'Options are priced by the model' : 'No options were found, so options are priced by the model'}, using ${num(x.history.vol * 100, 1)}% volatility, which is how much the price moved over the last 30 trading days.`) + (quotes ? ` Option quotes from ${SOURCE[quotes.source]} are shown beside them.` : none) + (x.history ? ' The hedging test below now uses its real price history.' : ''));
   } catch (e) { chain = was; say(e instanceof TypeError ? 'The server could not be reached. Check your connection.' : e.message, true); }
   b.disabled = false; b.textContent = LOAD();
 }

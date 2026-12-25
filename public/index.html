@@ -24,7 +24,7 @@
   <tr><td>Prices in the history test</td><td>Real daily closes of the S&amp;P 500 (2019 to 2020) and WTI crude oil (2009 to 2026)</td></tr>
   <tr><td>Option prices in the history test</td><td>Modelled from the VIX or OVX volatility index on each real day</td></tr></tbody></table></div></section>
 <section class="band night"><h2>Limits to keep in mind</h2><div class="limits">
-  <div><h3>Prices are not official quotes</h3><p class="offline">The page cannot fetch quotes. You type them or load a file, so they are only as fresh as what you put in.</p><p class="yahoo" hidden>Prices come from Yahoo Finance, for personal use, and can be about 15 minutes old. They cover anything priced in US dollars. Option prices are worked out by the model from past price moves, so they will differ from the market.</p><p class="alpaca" hidden>Live data covers US stocks and ETFs only, and needs an access code. Stock prices come from one exchange, IEX. Option quotes are Alpaca's free indicative feed, which delays trades and changes quotes slightly.</p></div>
+  <div><h3>Prices are not official quotes</h3><p class="offline">The page cannot fetch quotes. You type them or load a file, so they are only as fresh as what you put in.</p><p class="yahoo" hidden>Prices come from Yahoo Finance, for personal use, and can be about 15 minutes old. They cover anything priced in US dollars. Option prices on the page are worked out by the model from past price moves. For stocks, ETFs and indexes, real quotes from Alpaca or Yahoo Finance are shown beside them. Quotes are not available for commodity futures.</p><p class="alpaca" hidden>Live data covers US stocks and ETFs only, and needs an access code. Stock prices come from one exchange, IEX. Option quotes are Alpaca's free indicative feed, which delays trades and changes quotes slightly.</p></div>
   <div><h3>No early exercise</h3><p>Options are priced as if they can only be exercised at expiry. Most US stock options, and many commodity options, can be exercised sooner. This matters most for deep in-the-money options and around dividends.</p></div>
   <div><h3>Prices move smoothly in the model</h3><p>Real markets jump and volatility changes from day to day. The desk view adds one jump if you ask for it, and the history test uses what really happened.</p></div>
   <div><h3>Each strike keeps its volatility</h3><p>When the price moves, a loaded chain's volatilities stay attached to their strikes and shift up or down together. Real volatility curves also bend and twist.</p></div>
@@ -79,10 +79,12 @@
   </div>
   <dl class="facts" id="facts"></dl>
 </header>
-<section class="band" id="theory"><h2>Theoretical prices</h2>
+<section class="band" id="theory"><h2 id="tHead">Theoretical prices</h2>
+  <p id="tGap" hidden></p>
   <p class="soft small" id="tNote"></p>
   <div class="cols"><div><h3>This strategy</h3><div class="scroll" id="tLegs"></div></div>
-  <div><div class="between"><h3>Every strike near the price</h3><label class="inline">Days to expiry <input type="number" id="tDays" min="1" max="1500" step="1"></label></div><div class="scroll" id="tChain"></div></div></div></section>
+  <div><div class="between"><h3 id="tExp">Every strike near the price</h3><label class="inline">Days to expiry <input type="number" id="tDays" min="1" max="1500" step="1"></label></div><div class="scroll" id="tChain"></div></div></div>
+  <p class="soft small" id="tSrc" style="margin-top:14px" hidden></p></section>
 <section id="trap" class="band"><div><h2>What catches people out</h2><p id="trapText"></p></div></section>
 <main>
 <section class="band"><span id="greekTop"></span><h2 id="gHead"></h2>

@@ -94,6 +94,11 @@
       history: r.history.length >= 60 ? history(['date', 'close'], r.history) : null
     };
   }
+  // Market quotes shown beside the model, looked up by days, type and strike
+  function quotes(r, price) {
+    const date = dayNo(r.date), at = {}; for (const [e, t, k, bid, ask] of r.quotes) if (ask > 0 && ask >= bid) at[dayNo(e) - date + t + k] = [bid, ask];
+    return { chain: live({ ...r, price, symbol: '', history: [] }).chain, get: (t, k, d) => at[d + t + k] || null, source: r.source, time: r.time, why: r.why };
+  }
   // Forward price at an expiry from put-call parity, using the strike where call and put are closest
   function forward(e, r) {
     let best = null;
@@ -147,6 +152,6 @@
     for (let i = 0; i < s.d.length; i += step) { const t = trade(s, i, legs, S0, o, m, false); if (t && t.skip) skipped++; else if (t) out.push(t); }
     return { trades: out, skipped };
   }
-  const api = { parse, live, fit, level, legVol, near, trade, test, realised, dayNo, iso, today, NOTIONAL };
+  const api = { parse, live, quotes, fit, level, legVol, near, trade, test, realised, dayNo, iso, today, NOTIONAL };
   if (node) module.exports = api; else root.Market = api;
 })(this);
