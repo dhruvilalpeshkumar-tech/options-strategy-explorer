@@ -54,7 +54,7 @@ Never commit or share `.env`. Each person needs their own key, because [Alpaca d
 - Confirmed stock splits are adjusted. Where a jump might be an unconfirmed split, the earlier days are dropped or the ticker is left out. Small splits, such as 5 for 4, and spin-offs are not detected.
 - Yahoo, Alpaca and Cboe data is left out, because those sources do not allow it to be passed on.
 
-To put it online for free with [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/): open Workers & Pages, choose Create application, Get started, then "Drag and drop your files". Enter a name, drop in the `site` folder or a zip of it, and deploy. The address is `your-name.pages.dev`.
+It is live at https://option-strategies-explorer.dpatel36.workers.dev, hosted free on Cloudflare Workers. To update it, run `npm run build`, zip the contents of `site/`, and upload the zip as a new version of the Worker in the Cloudflare dashboard. Changes pushed to GitHub do not update it by themselves.
 
 ## How it is organised
 
