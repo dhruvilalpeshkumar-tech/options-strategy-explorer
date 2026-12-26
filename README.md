@@ -44,6 +44,18 @@ Alpaca's free feed gives quotes that are close to the real ones but not exact. I
 
 Never commit or share `.env`. Each person needs their own key, because [Alpaca does not allow its API data to be redistributed](https://alpaca.markets/support/redistribute-alpaca-api).
 
+## Public website
+
+`npm run build` makes a public version in `site/`. Visitors type a US stock or ETF and see option values, Greeks, the desk view and the hedging test. It is plain files, with no server, key or sign-in.
+
+- Prices are closing prices from the IEX exchange and stop on 12 November 2026, when IEX stopped offering its free files. They are not updated. About 5,500 tickers are included.
+- "Data provided for free by IEX. By accessing or using IEX Historical Data, you agree to the [IEX Historical Data Terms of Use](https://iextrading.com/iex-historical-data-terms/)." Keep this credit on the page. The closes were compiled by [edge-price-data](https://github.com/BlackAndGoldStandard/edge-price-data).
+- Every strike uses one volatility, measured from the last 30 trading days, because there are no option quotes.
+- Confirmed stock splits are adjusted. Where a jump might be an unconfirmed split, the earlier days are dropped or the ticker is left out. Small splits, such as 5 for 4, and spin-offs are not detected.
+- Yahoo, Alpaca and Cboe data is left out, because those sources do not allow it to be passed on.
+
+To put it online for free with [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/): open Workers & Pages, choose Create application, Get started, then "Drag and drop your files". Enter a name, drop in the `site` folder or a zip of it, and deploy. The address is `your-name.pages.dev`.
+
 ## How it is organised
 
 | Path | What it does |
@@ -55,6 +67,7 @@ Never commit or share `.env`. Each person needs their own key, because [Alpaca d
 | `public/app.js` | The page itself |
 | `app.py` | The Python server that loads delayed prices and option quotes |
 | `server.js`, `api/market.js`, `lib/alpaca.js` | A separate Node server for a private hosted copy, with an access code. Run it with `npm start` after filling in all of `.env` |
+| `tools/build_closes.py`, `tools/build_site.mjs`, `data/` | The public website: cleaning the closing prices, and building `site/` |
 
 Run the checks with `python tests/test_app.py` and `npm test`. They use made-up data and need no key.
 

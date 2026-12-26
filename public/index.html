@@ -12,32 +12,33 @@
 <section class="band"><h2>What you can do</h2><div class="can" id="gCan"></div></section>
 <section class="band night"><h2>Who it is for</h2><div class="three">
   <article><h3>People learning options</h3><p>You know what a call and a put are, and want to understand spreads, condors and calendars. Start with a building block, then move one strike at a time.</p></article>
-  <article><h3>Traders and investors</h3><p>You want to see where a position's risk changes before it does. Load your own ticker and look at the days before expiry.</p></article>
+  <article><h3>Traders and investors</h3><p>You want to see where a position's risk changes before it does. Load a ticker and look at the days before expiry.</p></article>
   <article><h3>Students of risk and hedging</h3><p>You want to see what a desk does after it sells an option, what that costs, and when hedging fails.</p></article></div>
   <p style="margin-top:22px">It is not for placing trades, valuing a real book or deciding what to buy. It gives no financial advice.</p></section>
 <section class="band"><h2>What is real and what is modelled</h2><div class="scroll"><table class="stack" id="gReal"><thead><tr><th>Part</th><th>Where it comes from</th></tr></thead><tbody>
   <tr><td>Starting stock</td><td>Made up, at $100 with 25% volatility</td></tr>
-  <tr><td>A stock or commodity you choose</td><td>The price and volatility you type, the file you load<span class="online" hidden>, or <span class="alpaca">Alpaca market data for a US ticker</span><span class="yahoo" hidden>delayed prices from Yahoo Finance</span></span></td></tr>
-  <tr><td>Option prices with a loaded chain</td><td>Matched to the market prices in your file</td></tr>
+  <tr class="iex"><td>A ticker you load</td><td>Closing prices on the IEX exchange, up to <span class="pdate"></span></td></tr>
+  <tr class="own"><td>A stock or commodity you choose</td><td>The price and volatility you type, the file you load<span class="online" hidden>, or <span class="alpaca">Alpaca market data for a US ticker</span><span class="yahoo" hidden>delayed prices from Yahoo Finance</span></span></td></tr>
+  <tr class="own"><td>Option prices with a loaded chain</td><td>Matched to the market prices in your file</td></tr>
   <tr class="yahoo" hidden><td>Option prices for a ticker you load</td><td>A model, with a volatility for each strike taken from a curve fitted to the market quotes</td></tr>
-  <tr><td>Option prices without a chain or quotes</td><td>A model, with one volatility for every strike</td></tr>
+  <tr><td>Option prices<span class="own"> without a chain or quotes</span></td><td>A model, with one volatility for every strike</td></tr>
   <tr><td>The 250 futures in the desk view</td><td>Simulated at random</td></tr>
-  <tr><td>Prices in the history test</td><td>Real daily closes of the S&amp;P 500 (2019 to 2020) and WTI crude oil (2009 to 2026)</td></tr>
-  <tr><td>Option prices in the history test</td><td>Modelled from the VIX or OVX volatility index on each real day</td></tr></tbody></table></div></section>
+  <tr><td>Prices in the history test</td><td>Real daily closes of <span class="own">the S&amp;P 500 (2019 to 2020) and </span>WTI crude oil (2009 to 2026)<span class="iex">, and of the ticker you load</span></td></tr>
+  <tr><td>Option prices in the history test</td><td>Modelled from <span class="own">the VIX or OVX volatility index on each real day</span><span class="iex">how much the price moved over the 21 trading days before</span></td></tr></tbody></table></div></section>
 <section class="band night"><h2>Limits to keep in mind</h2><div class="limits">
-  <div><h3>Prices are not official quotes</h3><p class="offline">The page cannot fetch quotes. You type them or load a file, so they are only as fresh as what you put in.</p><p class="yahoo" hidden>Prices come from Yahoo Finance, for personal use, and can be about 15 minutes old. They cover anything priced in US dollars. Option prices on the page are worked out by the model from past price moves. For stocks, ETFs and indexes, real quotes from Alpaca or Yahoo Finance are shown beside them. Quotes are not available for commodity futures.</p><p class="alpaca" hidden>Live data covers US stocks and ETFs only, and needs an access code. Stock prices come from one exchange, IEX. Option quotes are Alpaca's free indicative feed, which delays trades and changes quotes slightly.</p></div>
+  <div><h3>Prices are not official quotes</h3><p class="iex">Prices are not live. They stop on <span class="pdate"></span>, when IEX stopped offering its free files. They come from one exchange, so they can differ slightly from the official close. Option values are worked out from past price moves. Real option prices usually differ, because traders price in what they expect next.</p><p class="iex">Some stock splits could not be confirmed. For those tickers the history starts after the split, or the ticker is left out.</p><p class="offline own">The page cannot fetch quotes. You type them or load a file, so they are only as fresh as what you put in.</p><p class="yahoo" hidden>Prices come from Yahoo Finance, for personal use, and can be about 15 minutes old. They cover anything priced in US dollars. Option prices on the page are worked out by the model from past price moves. For stocks, ETFs and indexes, real quotes from Alpaca or Yahoo Finance are shown beside them. Quotes are not available for commodity futures.</p><p class="alpaca" hidden>Live data covers US stocks and ETFs only, and needs an access code. Stock prices come from one exchange, IEX. Option quotes are Alpaca's free indicative feed, which delays trades and changes quotes slightly.</p></div>
   <div><h3>No early exercise</h3><p>Options are priced as if they can only be exercised at expiry. Most US stock options, and many commodity options, can be exercised sooner. This matters most for deep in-the-money options and around dividends.</p></div>
   <div><h3>Prices move smoothly in the model</h3><p>Real markets jump and volatility changes from day to day. The desk view adds one jump if you ask for it, and the history test uses what really happened.</p></div>
-  <div><h3>Each strike keeps its volatility</h3><p>When the price moves, volatilities from a loaded chain or the fitted curve stay attached to their strikes and shift up or down together. Real volatility curves also bend and twist. The history test uses one volatility for every strike, because old option prices are not available.</p></div>
+  <div><h3>Each strike keeps its volatility</h3><p>When the price moves, volatilities <span class="own">from a loaded chain or the fitted curve </span>stay attached to their strikes and shift up or down together. Real volatility curves also bend and twist. The history test uses one volatility for every strike, because old option prices are not available.</p></div>
   <div><h3>One strategy at a time</h3><p>A real desk nets thousands of trades and hedges the total within risk limits. Here the desk hedges one strategy alone.</p></div>
   <div><h3>Commodities are simplified</h3><p>One futures price is used for all expiries. In the history test, oil spot prices stand in for futures. The model also cannot price a negative price, such as oil on 20 April 2020.</p></div>
-  <div><h3>The history is short</h3><p>The S&amp;P 500 data covers two years, one of them very unusual. Trades in the test overlap, so they are not independent evidence.</p></div>
+  <div><h3>The history is short</h3><p><span class="own">The S&amp;P 500 data covers two years, one of them very unusual.</span><span class="iex">A ticker has at most 13 months of prices.</span> Trades in the test overlap, so they are not independent evidence.</p></div>
   <div><h3>Costs are partial</h3><p>Trading costs for the hedge are included. Your own fees, bid and ask spreads, margin calls and tax are not.</p></div></div></section>
 <section class="band"><h2>How it was checked</h2><ul class="soft">
   <li>Option prices and Greeks match worked textbook examples, and every Greek matches a separate numerical check.</li>
   <li>The commodity model matches a separately written version of the Black-76 formula.</li>
   <li>In the desk view and the history test, the profit breakdown adds up to the final result on every trade tested.</li>
-  <li>Loading was tested with files made in the layouts of Cboe, a typical broker and Yahoo Finance. It has not been tested with a fresh download from each site.</li></ul>
+  <li class="own">Loading was tested with files made in the layouts of Cboe, a typical broker and Yahoo Finance. It has not been tested with a fresh download from each site.</li></ul>
   <div class="row"><a class="go" href="#explorer">Open the explorer</a></div></section>
 </div>
 <div id="explorer">
@@ -45,16 +46,16 @@
   <div class="between"><h1>Options strategy explorer</h1><button id="mkOpen" aria-expanded="false" aria-controls="market"><span id="mkNow"></span></button></div>
   <div id="market" hidden>
     <div class="desk-in">
-      <label>Market<select id="uKind"></select></label>
+      <label class="own">Market<select id="uKind"></select></label>
       <label><span id="uNameL">Ticker or name (label only, no price lookup)</span><input type="text" id="uName" maxlength="24" placeholder="AAPL" autocomplete="off"></label>
-      <label>Current price ($)<input type="number" id="uPrice" min="0.01" step="any"></label>
-      <label>Implied volatility (%)<input type="number" id="uVol" min="1" max="400" step="any"></label>
-      <label><span id="uUnit">Shares per contract</span><input type="number" id="uMult" min="1" max="1000000" step="1"></label>
-      <button id="uUse" class="main">Use this market</button>
+      <label class="own">Current price ($)<input type="number" id="uPrice" min="0.01" step="any"></label>
+      <label class="own">Implied volatility (%)<input type="number" id="uVol" min="1" max="400" step="any"></label>
+      <label class="own"><span id="uUnit">Shares per contract</span><input type="number" id="uMult" min="1" max="1000000" step="1"></label>
+      <button id="uUse" class="main own">Use this market</button>
     </div>
     <form id="liveBox" class="live" hidden><label id="uCodeL">Access code<input type="password" id="uCode" autocomplete="current-password"></label><button id="uLive" class="main">Load live prices for this ticker</button></form>
     <p class="soft small" id="uTip"></p>
-    <details id="uChain"><summary>Load real option prices or a price history</summary>
+    <details id="uChain" class="own"><summary>Load real option prices or a price history</summary>
       <p class="soft small">Paste a table or choose a CSV file. An option chain gives every leg its listed strike, expiry and own volatility. A daily price history gives a volatility estimate and can be used in the hedging test below. The file is read on this page and sent nowhere.</p>
       <textarea id="uText" rows="5" aria-label="Option chain or price history" placeholder="Strike, Type, Bid, Ask, Expiration ..."></textarea>
       <div class="row"><label class="file">Choose a file<input type="file" id="uFile" accept=".csv,.tsv,.txt,text/csv,text/plain"></label><button id="uLoad">Load the pasted table</button><button id="uDemo">Load a made-up example chain</button><label class="inline">Days to expiry, if the table has no dates <input type="number" id="uDays" min="1" max="1500" step="1"></label></div>
@@ -163,12 +164,13 @@
 <section class="band" id="notes" style="padding-top:0"><h2>How to read the numbers</h2><ul class="soft">
   <li>Colours mean the same thing everywhere: teal is plus or profit, red is minus or loss, blue is the position right now, and amber means take care.</li>
   <li>Prices are Black-Scholes-Merton model values, not market quotes. The starting stock is made up. Options are European, so early exercise is not modelled.</li>
-  <li>Without a loaded option chain, every leg starts with the same implied volatility. Real markets price each strike and expiry differently. Load a chain, or type a volatility for each leg, to include that.</li>
-  <li>Commodity options are priced on the futures contract with the Black-76 model. A calendar or diagonal uses one futures price for all its expiries, although real expiries usually have different futures months. Most exchange-traded commodity options also allow early exercise.</li>
+  <li><span class="own">Without a loaded option chain, every</span><span class="iex">Every</span> leg starts with the same implied volatility. Real markets price each strike and expiry differently. <span class="own">Load a chain, or type</span><span class="iex">Type</span> a volatility for each leg<span class="own">,</span> to include that.</li>
+  <li class="own">Commodity options are priced on the futures contract with the Black-76 model. A calendar or diagonal uses one futures price for all its expiries, although real expiries usually have different futures months. Most exchange-traded commodity options also allow early exercise.</li>
   <li>Greeks are dollars for the whole position, at the contract size of the chosen market. Theta is per calendar day. Vega and rho are per one percentage point.</li>
   <li>When legs expire on different dates, "at expiry" means the first expiry, with the later legs still valued by the model.</li>
   <li>The desk view simulates random stock paths with steady volatility, apart from the event you choose. The desk marks its book at the entry volatility, and its hedge options cost 0.25 volatility points to trade. Client shares are left out. A real desk hedges many trades as one book, within set risk limits.</li>
   <li>Chance of profit is the model's probability of finishing above breakeven at the first expiry. It leaves out fees, spreads and assignment. This page is for learning and is not financial advice.</li></ul></section>
 </main>
 </div>
+<footer class="band iex"><p class="soft small">Data provided for free by IEX. By accessing or using IEX Historical Data, you agree to the <a href="https://iextrading.com/iex-historical-data-terms/" rel="noopener">IEX Historical Data Terms of Use</a>. Closing prices were compiled by <a href="https://github.com/BlackAndGoldStandard/edge-price-data" rel="noopener">edge-price-data</a>. IEX is not connected with this site. For learning only, not financial advice.</p></footer>
 <script src="engine.js"></script><script src="strategies.js"></script><script src="desk.js"></script><script src="market.js"></script><script src="app.js"></script></body></html>

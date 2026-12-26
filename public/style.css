@@ -89,3 +89,6 @@ nav.band{padding-block:0;background:var(--panel);border-bottom:1px solid var(--r
 #tLegs th[scope=row]{min-width:112px}#theory #tGap+p{margin-top:6px}
 #look{margin-left:auto;align-self:center;min-height:36px;padding:0 14px;font-size:14px}
 #tCurve{margin-top:22px}#tCurve h3{margin:24px 0 6px}#tSkew+*,#tCurve+p{margin-top:14px}#tSkew{display:block;width:100%;margin-top:6px}#tSkew text{font-size:13px}.key .dot i{border:0;width:9px;height:9px;border-radius:50%;background:var(--ink)}#theory .desk-in{margin-top:14px}
+/* The public website (tools/build_site.mjs) shows .iex and leaves out .own; every other copy does the opposite */
+html:not([data-prices]) .iex,[data-prices] .own{display:none!important}
+[data-prices] #market .desk-in{grid-template-columns:minmax(0,420px)}[data-prices] .live{grid-template-columns:minmax(0,420px)}footer.band{padding-block:24px;border-top:1px solid var(--rule)}

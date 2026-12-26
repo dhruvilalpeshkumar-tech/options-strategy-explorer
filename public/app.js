@@ -19,6 +19,8 @@ const money = v => v === Infinity || v === -Infinity ? 'No limit' : (v <= -0.5 ?
 const signed = (v, f = money) => `<span class="${v >= 0.5 ? 'plus' : v <= -0.5 ? 'minus' : ''}">${f(v)}</span>`;
 const px = v => '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)).replace(/\.00$/, '');
 const gfmt = (g, v) => { const a = Math.abs(v), usd = g === 'theta' || g === 'vega' || g === 'rho', t = num(v, a >= 100 ? 0 : a >= 1 && !usd ? 1 : 2); return usd ? (t[0] === '−' ? '−$' + t.slice(1) : '$' + t) : t; };
+// Set only by tools/build_site.mjs: the public website, whose prices stop on this day
+const PRICES = document.documentElement.dataset.prices || '', dayText = d => new Date(d + 'T12:00').toLocaleDateString('en-US', { dateStyle: 'medium' });
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 // Markets with their contract size. Prices are quoted in dollars per unit.
@@ -395,14 +397,15 @@ function saveChain() { try { chain ? localStorage.setItem(CKEY, JSON.stringify(c
 const panel = on => { $('market').hidden = !on; $('mkOpen').setAttribute('aria-expanded', on); };
 function marketLine() {
   const k = kind(st.mk.kind), nm = st.mk.name || (isFut() ? k[1].replace(' futures', '') : 'Example stock');
-  $('mkNow').textContent = `${nm} ${px(st.S)}, ${num(st.iv, st.iv % 1 ? 1 : 0)}% volatility. Change market`;
+  $('mkNow').textContent = `${nm} ${px(st.S)}, ${num(st.iv, st.iv % 1 ? 1 : 0)}% volatility. Change ${PRICES ? 'ticker' : 'market'}`;
   for (const el of document.querySelectorAll('[data-a]')) { el.dataset.o ??= el.textContent; el.textContent = adapt(el.dataset.o); }
 }
 function marketForm(kd = st.mk.kind, fresh) {
+  if (PRICES) kd = 'stock';
   const k = kind(kd), fut = kd !== 'stock';
   $('uKind').value = kd; $('uUnit').textContent = fut ? `${cap(k[3] === 'MMBtu' ? 'MMBtu' : k[3] + 's')} per contract` : 'Shares per contract';
   $('uMult').value = fresh ? k[2] : st.mk.mult; $('uPrice').value = fresh ? '' : st.S; $('uVol').value = fresh ? k[4] : +st.iv.toFixed(1); $('uName').value = fresh ? '' : st.mk.name;
-  $('uTip').textContent = fut ? `Type the futures price in dollars per ${k[3]}. ${'ZC ZS ZW'.includes(kd) ? 'Grain prices are quoted in cents, so enter 450 cents as 4.50. ' : ''}The volatility shown is only a starting guess, so replace it with a quoted one.${yahoo && kd !== 'other' ? ' Or load the front-month contract with the button.' : ''}` : yahoo ? 'Type any ticker priced in US dollars, such as AAPL or SPY, and load it. Prices can be about 15 minutes old. Options are priced by the model, with real quotes beside them for stocks, ETFs and indexes.' : isLive ? 'Type a US ticker and load it. For other markets, type the price and volatility yourself, or load a chain below.' : 'This page cannot fetch live prices, so type the price and volatility, or load a chain below. Any listed stock works, in any country.';
+  $('uTip').textContent = PRICES ? `Type a US stock or ETF, such as AAPL or SPY. Options are priced by the model from its closing price on ${dayText(PRICES)}, which is the latest this site has. Prices are not updated.` : fut ? `Type the futures price in dollars per ${k[3]}. ${'ZC ZS ZW'.includes(kd) ? 'Grain prices are quoted in cents, so enter 450 cents as 4.50. ' : ''}The volatility shown is only a starting guess, so replace it with a quoted one.${yahoo && kd !== 'other' ? ' Or load the front-month contract with the button.' : ''}` : yahoo ? 'Type any ticker priced in US dollars, such as AAPL or SPY, and load it. Prices can be about 15 minutes old. Options are priced by the model, with real quotes beside them for stocks, ETFs and indexes.' : isLive ? 'Type a US ticker and load it. For other markets, type the price and volatility yourself, or load a chain below.' : 'This page cannot fetch live prices, so type the price and volatility, or load a chain below. Any listed stock works, in any country.';
 }
 function useMarket(mk, S, iv, q = 0, quotes = null, moved = iv) {
   mkt = quotes; $('tDays').value = '';
@@ -430,6 +433,11 @@ function loadText(text, fallbackName) {
 /* Live prices exist only where the page runs with its own server. */
 let isLive = false, yahoo = false;
 async function checkLive() {
+  if (PRICES) {
+    isLive = true; $('liveBox').hidden = false; $('uCodeL').hidden = true; $('uNameL').textContent = 'Ticker'; $('uLive').textContent = LOAD(); marketForm(); panel(true);
+    for (const e of document.querySelectorAll('.pdate')) e.textContent = dayText(PRICES);
+    return;
+  }
   try { const r = await fetch('api/market'), j = r.ok && (r.headers.get('content-type') || '').includes('json') ? await r.json() : null; isLive = !!(j && j.live); yahoo = isLive && j.source === 'yahoo'; } catch {}
   if (!isLive) return;
   $('liveBox').hidden = false; $('uNameL').textContent = 'Ticker'; try { $('uCode').value = sessionStorage.getItem('access-code') || ''; } catch {}
@@ -438,19 +446,28 @@ async function checkLive() {
   if (!$('market').hidden) marketForm();
 }
 const SOURCE = { alpaca: 'Alpaca', yahoo: 'Yahoo Finance' };
-const LOAD = () => yahoo ? 'Load delayed prices' : 'Load live prices for this ticker';
+const LOAD = () => PRICES ? 'Load this ticker' : yahoo ? 'Load delayed prices' : 'Load live prices for this ticker';
+// Closing prices saved with the public website, in one file per first two letters
+async function saved(t) {
+  if (!/^[A-Z]{1,5}(\.[A-Z])?$/.test(t)) throw new Error('Type a US ticker of up to five letters, such as AAPL or BRK.B.');
+  const r = await fetch(`data/${t.slice(0, 2)}.json`), none = `${t} is not in the list. This site has about 5,500 US stocks and ETFs that trade often and cost at least $1. It leaves out indexes, futures and most tickers that split recently.`;
+  if (r.status === 404) throw new Error(none); if (!r.ok) throw new Error('The prices could not be loaded. Try again in a moment.');
+  const f = await r.json(), p = Object.hasOwn(f.closes, t) && f.closes[t]; if (!p) throw new Error(none);
+  const history = f.days.map((d, i) => [d, p[i]]).filter(x => x[1] > 0), [date, price] = history[history.length - 1];
+  return { symbol: t, price, date, quotes: [], history };
+}
 async function loadLive() {
   const kd = yahoo ? $('uKind').value : 'stock', fut = kd !== 'stock'; if (kd === 'other') return say('Pick one of the named commodities, or type the price yourself.', true);
   const t = fut ? kind(kd)[1] : $('uName').value.trim().toUpperCase(), b = $('uLive'), was = chain; if (!t) return say('Type a ticker first, such as AAPL.', true);
   b.disabled = true; b.textContent = `Loading ${t}...`; say('');
   try {
-    const r = await fetch('api/market?symbol=' + encodeURIComponent(fut ? kd : t) + (fut ? '&kind=' + kd : ''), { headers: { 'x-access-code': $('uCode').value } }), j = await r.json().catch(() => ({ error: 'The server gave no usable answer.' }));
+    const r = PRICES ? { ok: true, json: () => saved(t) } : await fetch('api/market?symbol=' + encodeURIComponent(fut ? kd : t) + (fut ? '&kind=' + kd : ''), { headers: { 'x-access-code': $('uCode').value } }), j = PRICES ? await r.json() : await r.json().catch(() => ({ error: 'The server gave no usable answer.' }));
     if (!r.ok) throw new Error(j.error || 'The server could not load that ticker.');
-    try { sessionStorage.setItem('access-code', $('uCode').value); } catch {}
+    if (!PRICES) try { sessionStorage.setItem('access-code', $('uCode').value); } catch {}
     const x = M.live(j), at = j.time ? new Date(j.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : j.date, mk = { kind: kd, name: t, mult: kind(kd)[2], how: x.chain ? 'chain' : 'history' };
     if (!x.chain && !(x.history && x.history.vol)) throw new Error(`${t} last traded at ${px(j.price)}, but there are no options or price history to take a volatility from.`);
     const lv = x.chain && M.level(x.chain, st.r / 100, false);
-    if (x.history) { userHist = { ...x.history, name: `${t}, ${M.iso(x.history.d[0]).slice(0, 4)} to today`, fut, live: yahoo ? 'Yahoo Finance' : 'Alpaca' }; st.hs = { ...st.hs, set: 'user', start: '' }; realKey = ''; }
+    if (x.history) { userHist = { ...x.history, name: `${t}, ${M.iso(x.history.d[0]).slice(0, 4)} to ${PRICES ? dayText(PRICES) : 'today'}`, fut, live: PRICES ? 'IEX' : yahoo ? 'Yahoo Finance' : 'Alpaca' }; st.hs = { ...st.hs, set: 'user', start: '' }; realKey = ''; }
     chain = x.chain;
     if (chain) { try { M.fit(chain, LIB.find(s => s.id === st.id).legs.map(l => ({ ...l, k: l.t === 'S' ? 0 : target(l.k, lv.S, lv.iv / 0.25) })), { S: lv.S, r: st.r / 100, q: lv.q }); } catch { st.id = 'long-call'; } }
     let quotes = null, none = '';
@@ -464,7 +481,7 @@ async function loadLive() {
       if (quotes.smile) { iv = +M.curveVol(quotes.smile, m.S, M.near(quotes.smile.fits, 45).d, m).toFixed(4); quotes.iv = quotes.atm = iv; mk.how = 'curve'; }
     }
     useMarket(mk, j.price, iv, lv ? lv.q : j.yield || 0, quotes, moved);
-    say(`${t} at ${px(j.price)}, last traded ${at}. ` + (chain ? `Loaded ${chain.count.toLocaleString('en-US')} option prices across ${plural(chain.exps.length, chain.exps.length === 1 ? 'expiry' : 'expirie')}.` : quotes && quotes.smile ? `Options are priced by the model, with a volatility for each strike fitted to option quotes from ${SOURCE[quotes.source]}. It is ${num(iv * 100, 1)}% near the price.` : `${yahoo ? 'Options are priced by the model' : 'No options were found, so options are priced by the model'}, using ${num(x.history.vol * 100, 1)}% volatility, which is how much the price moved over the last 30 trading days.`) + (quotes ? quotes.smile ? '' : ` Option quotes from ${SOURCE[quotes.source]} are shown beside them.` : none) + (x.history ? ' The hedging test below now uses its real price history.' : ''));
+    say((PRICES ? `${t} closed at ${px(j.price)} on ${dayText(j.date)}. ` : `${t} at ${px(j.price)}, last traded ${at}. `) + (chain ? `Loaded ${chain.count.toLocaleString('en-US')} option prices across ${plural(chain.exps.length, chain.exps.length === 1 ? 'expiry' : 'expirie')}.` : quotes && quotes.smile ? `Options are priced by the model, with a volatility for each strike fitted to option quotes from ${SOURCE[quotes.source]}. It is ${num(iv * 100, 1)}% near the price.` : `${yahoo || PRICES ? 'Options are priced by the model' : 'No options were found, so options are priced by the model'}, using ${num(x.history.vol * 100, 1)}% volatility, which is how much the price moved over the last 30 trading days.`) + (quotes ? quotes.smile ? '' : ` Option quotes from ${SOURCE[quotes.source]} are shown beside them.` : none) + (x.history ? ' The hedging test below now uses its real price history.' : ''));
   } catch (e) { chain = was; say(e instanceof TypeError ? 'The server could not be reached. Check your connection.' : e.message, true); }
   b.disabled = false; b.textContent = LOAD();
 }
@@ -479,12 +496,14 @@ const SETS = {
   sp500: { name: 'S&P 500, 2019 to 2020', file: 'history-sp500.csv', fut: false, index: 'VIX', marks: [['Covid crash', '2020-02-19'], ['Calm of 2019', '2019-07-01']], src: 'S&P 500 daily closes from Yahoo Finance, as saved in the public repository for the book Hands-On Data Analysis with Pandas. VIX daily closes from Cboe, through the public datasets/finance-vix repository.' },
   wti: { name: 'WTI crude oil, 2009 to 2026', file: 'history-wti.csv', fut: true, index: 'OVX', marks: [['Covid crash', '2020-02-19'], ['2014 price collapse', '2014-10-15'], ['Ukraine invasion', '2022-02-16']], src: 'Cushing WTI daily spot prices from the US Energy Information Administration, through the public datasets/oil-prices repository. OVX daily closes from Cboe, as saved in the public phykit/payoff-diagram repository. Spot is used in place of the futures contract a desk would really trade.' }
 };
+// Yahoo and Cboe figures are not on the public website, so it has crude oil only, priced from past moves
+if (PRICES) { delete SETS.sp500; Object.assign(SETS.wti, { index: 'past price moves', src: 'Cushing WTI daily spot prices from the US Energy Information Administration, through the public datasets/oil-prices repository. Spot is used in place of the futures contract a desk would really trade. Each option is priced from how much oil moved over the 21 trading days before, which is a model, not a quote.' }); st.hs.set = 'wti'; }
 const hist = {}; let realKey = '', tests = null, ep = null, rjob = 0;
-const hset = () => st.hs.set === 'user' && userHist ? { name: userHist.name, fut: userHist.fut, index: userHist.observed ? 'your volatility column' : 'past price moves', marks: [], src: userHist.observed ? 'Prices and volatility come from the file you loaded.' : (userHist.live ? `Daily closes come from ${userHist.live}${userHist.fut ? ', joining each front-month contract to the next' : ', adjusted for splits and dividends'}.` : 'Prices come from the file you loaded.') + ' The history has no option volatility, so each option is priced from how much the market moved over the 21 trading days before. That is a model, not a quote.' } : SETS[st.hs.set] || SETS.sp500;
+const hset = () => st.hs.set === 'user' && userHist ? { name: userHist.name, fut: userHist.fut, index: userHist.observed ? 'your volatility column' : 'past price moves', marks: [], src: userHist.observed ? 'Prices and volatility come from the file you loaded.' : (userHist.live ? `Daily closes come from ${userHist.live}${userHist.fut ? ', joining each front-month contract to the next' : PRICES ? ', the last trade there each day, adjusted for known splits but not for dividends' : ', adjusted for splits and dividends'}.` : 'Prices come from the file you loaded.') + ' The history has no option volatility, so each option is priced from how much the market moved over the 21 trading days before. That is a model, not a quote.' } : SETS[st.hs.set] || SETS.wti;
 const hm = () => ({ iv: 0.2, r: st.r / 100, q: hset().fut ? st.r / 100 : st.q / 100, fut: hset().fut });
 const hopts = k => ({ ...opts(k), level: st.hs.level / 100 });
 async function real() {
-  const hs = st.hs; if (hs.set === 'user' && !userHist) hs.set = 'sp500';
+  const hs = st.hs; if (hs.set === 'user' ? !userHist : !SETS[hs.set]) hs.set = Object.keys(SETS)[0];
   const list = [...Object.entries(SETS).map(([k, v]) => [k, v.name]), ...(userHist ? [['user', userHist.name]] : [])];
   $('rSet').replaceChildren(...list.map(([k, t]) => new Option(t, k, false, k === hs.set)));
   $('rHedge').value = st.dk.method; for (const o of $('rHedge').options) o.textContent = adapt(METHODS[o.index][1], hset().fut); $('rLevel').value = hs.level;
@@ -647,7 +666,7 @@ for (const [id, k] of [['mS', 'S'], ['mV', 'iv'], ['mR', 'r'], ['mQ', 'q']]) $(i
 };
 $('find').oninput = library; $('outs').onclick = e => { if (e.target.dataset.o) { st.out = e.target.dataset.o; library(); } };
 $('lib').onclick = e => { const b = e.target.closest('[data-id]'); if (b) choose(b.dataset.id, true); };
-const CAN = [['hero', 'Compare 26 strategies', 'Read what each one is for, and see profit and loss change with price, time and volatility.'], ['greekTop', 'See when a Greek misbehaves', 'Amber marks where delta, gamma, theta, vega or rho changes character, with a short reason. A map shows the days and prices where it starts.'], ['desk', 'Hedge it like a trading desk', 'Compare hedging methods over 250 simulated futures and follow the desk day by day.'], ['real', 'Test the hedge on real prices', 'Replay it through March 2020 and 17 years of crude oil.'], ['market', 'Use any stock or commodity', 'Type a price and volatility, or load a real option chain or price history.'], ['theory', 'Compare the model with the market', 'See theoretical prices for each leg and strike. With quotes loaded, a curve gives every strike its own volatility.'], ['build', 'Build your own', 'Change strikes, expiries, quantities and volatility for up to eight legs.']];
+const CAN = [['hero', 'Compare 26 strategies', 'Read what each one is for, and see profit and loss change with price, time and volatility.'], ['greekTop', 'See when a Greek misbehaves', 'Amber marks where delta, gamma, theta, vega or rho changes character, with a short reason. A map shows the days and prices where it starts.'], ['desk', 'Hedge it like a trading desk', 'Compare hedging methods over 250 simulated futures and follow the desk day by day.'], ['real', 'Test the hedge on real prices', 'Replay it through March 2020 and 17 years of crude oil.'], PRICES ? ['market', 'Load a US stock or ETF', `See every strategy at its closing price from ${dayText(PRICES)}.`] : ['market', 'Use any stock or commodity', 'Type a price and volatility, or load a real option chain or price history.'], PRICES ? ['theory', 'See option values', 'Theoretical prices for each leg and for every strike near the price.'] : ['theory', 'Compare the model with the market', 'See theoretical prices for each leg and strike. With quotes loaded, a curve gives every strike its own volatility.'], ['build', 'Build your own', 'Change strikes, expiries, quantities and volatility for up to eight legs.']];
 $('gCan').innerHTML = CAN.map(([id, t, d]) => `<button data-go="${id}"><b>${t}</b>${d}</button>`).join('');
 // #guide shows the guide; anything else shows the explorer
 function view() {
