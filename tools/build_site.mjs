@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'site');
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'data'), { recursive: true });
-for (const f of ['style.css', 'app.js', 'engine.js', 'desk.js', 'market.js', 'strategies.js']) cpSync(join(root, 'public', f), join(out, f));
+for (const f of ['style.css', 'app.js', 'engine.js', 'desk.js', 'market.js', 'strategies.js', 'inter.woff2', 'inter-tight.woff2', 'fonts-license.txt']) cpSync(join(root, 'public', f), join(out, f));
 
 // Prices, one small file per first two letters of the ticker: { days, closes: { AAPL: [...] } }
 const [head, ...rows] = gunzipSync(readFileSync(join(root, 'data', 'iex-closes.csv.gz'))).toString().trim().split('\n').map(l => l.split(','));

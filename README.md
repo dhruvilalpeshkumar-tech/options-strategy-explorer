@@ -27,7 +27,7 @@ You can switch back to one volatility for every strike, measured from the last 3
 
 - `app.py` listens only on your own computer, and refuses requests that come from other websites or under another host name.
 - It sends only the files in `public/`. A key in `.env` is never sent to the page, and is only sent to Alpaca.
-- The page runs no script except its own files, and treats loaded files, quotes and saved settings as plain numbers and text.
+- The page contacts no other website. It runs no script except its own files, and treats loaded files, quotes and saved settings as plain numbers and text.
 - Do not change `127.0.0.1` in `app.py` to open it to a network. It has no login.
 
 Please report a problem to the repository owner instead of posting it publicly.

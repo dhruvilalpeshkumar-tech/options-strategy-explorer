@@ -1,3 +1,4 @@
+@font-face{font-family:Inter;src:url(inter.woff2) format('woff2');font-weight:100 900;font-display:swap}@font-face{font-family:'Inter Tight';src:url(inter-tight.woff2) format('woff2');font-weight:100 900;font-display:swap}
 /* One meaning per colour: teal = plus or profit, red = minus or loss, blue = the current position and controls, amber = take care */
 :root{color-scheme:light;--bg:light-dark(#f7f8f9,#222a33);--panel:light-dark(#edf1f5,#2a333d);--field:light-dark(#fff,#343f4a);--ink:light-dark(#25303b,#eaeff4);--soft:light-dark(#566370,#b6c1cc);--rule:light-dark(#d7dde3,#465260);
 --line:light-dark(#2f6fb0,#7db4e6);--past:light-dark(#84919d,#8795a2);--pos:light-dark(#1a9a94,#35b0a6);--neg:light-dark(#b03a3a,#cf5650);--plus:light-dark(#0f6f6a,#56c4bb);--minus:light-dark(#a33434,#ee8b84);--mid:light-dark(#eef0f2,#364049);

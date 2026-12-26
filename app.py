@@ -25,13 +25,13 @@ import yfinance as yf
 from yfinance.exceptions import YFRateLimitError
 
 ROOT = Path(__file__).resolve().parent / "public"
-TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".csv": "text/csv"}
+TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".csv": "text/csv", ".woff2": "font/woff2", ".txt": "text/plain"}
 FUTURES = {"CL", "BZ", "NG", "GC", "SI", "HG", "ZC", "ZS", "ZW"}
 TARGET_DAYS = (15, 30, 45, 60, 80, 120, 200, 300)  # expiries the strategies ask for
 ALPACA = "https://data.alpaca.markets/v1beta1/options/snapshots/"
 OCC = re.compile(r"([A-Z0-9]+?)(\d{2})(\d{2})(\d{2})([CP])(\d{8})")
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
        "form-action 'none'; frame-ancestors 'none'")
 MAX_REPLY = 20_000_000  # bytes accepted from Alpaca in one answer
 MAX_SAVED = 64  # tickers kept in memory

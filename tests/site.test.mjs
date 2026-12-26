@@ -27,4 +27,7 @@ assert.ok(files.length < 1000); assert.ok(!files.some(f => /env|sp500|app\.py|se
 assert.equal(read('history-wti.csv').split('\n')[0], 'date,price');
 assert.ok(read('index.html').includes('data-prices="2026-11-12"') && read('index.html').includes('Data provided for free by IEX'));
 assert.match(read('_headers'), /^\/\*\n  Content-Security-Policy: default-src 'none'/);
+// the page may not contact any other site
+for (const f of files.filter(f => /\.(html|css|js)$/.test(f))) assert.ok(!/(src|href)=["']?https?:[^>]*(stylesheet|script)|<script[^>]*https?:|url\(["']?https?:|fetch\(['"`]https?:/i.test(read(f)), f);
+assert.ok(!/https?:/.test(read('_headers').split('\n')[1]));
 console.log(`site: ${n} tickers, ${files.length} files, all passed`);

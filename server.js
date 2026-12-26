@@ -2,7 +2,7 @@
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const api = require('./api/market.js');
 const HEADERS = require('./vercel.json').headers[0].headers;   // the same protections as the hosted copy
-const ROOT = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.csv': 'text/csv' };
+const ROOT = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.csv': 'text/csv', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 function app(handle = api) {
   return http.createServer((req, res) => {
@@ -12,7 +12,7 @@ function app(handle = api) {
     if (p === '/api/market') return handle(req, res);
     const file = path.join(ROOT, p === '/' ? 'index.html' : p);
     if (!file.startsWith(ROOT + path.sep) || !TYPES[path.extname(file)]) { res.statusCode = 404; return res.end('Not found'); }
-    fs.readFile(file, (e, data) => { if (e) { res.statusCode = 404; return res.end('Not found'); } res.setHeader('content-type', TYPES[path.extname(file)] + '; charset=utf-8'); res.end(data); });
+    fs.readFile(file, (e, data) => { if (e) { res.statusCode = 404; return res.end('Not found'); } res.setHeader('content-type', TYPES[path.extname(file)] + (file.endsWith('.woff2') ? '' : '; charset=utf-8')); res.end(data); });
   });
 }
 module.exports = { app };
